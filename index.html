@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>홀덤 정산 계산기</title>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-2: #f1f4f9;
+      --border: #e2e8f0;
+      --text: #111827;
+      --text-sub: #64748b;
+      --primary: #2d558f;
+      --primary-hover: #234473;
+      --primary-soft: #eaf1fb;
+      --blue: #2563eb;
+      --red: #dc2626;
+      --amber: #d97706;
+      --amber-bg: #fef3c7;
+      --green: #16a34a;
+      --winner-bg: #fbbf24;
+      --winner-text: #451a03;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+      --radius: 16px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --surface: #1e293b;
+        --surface-2: #273449;
+        --border: #334155;
+        --text: #f1f5f9;
+        --text-sub: #94a3b8;
+        --primary: #4f7ec4;
+        --primary-hover: #3b69ad;
+        --primary-soft: #1e3a5f;
+        --blue: #60a5fa;
+        --red: #f87171;
+        --amber: #fbbf24;
+        --amber-bg: #451a03;
+        --green: #4ade80;
+        --winner-bg: #f59e0b;
+        --winner-text: #1e1b4b;
+        --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px 16px calc(32px + env(safe-area-inset-bottom));
+      background: var(--bg);
+      color: var(--text);
+      font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+      line-height: 1.5;
+      font-size: 15px;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .subtitle {
+      margin: 0 0 16px;
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s, transform 0.08s;
+      font-family: inherit;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .btn-sm {
+      padding: 7px 12px;
+      font-size: 13px;
+      border-radius: 10px;
+    }
+
+    .btn-danger {
+      background: var(--red);
+      border-color: var(--red);
+      color: #ffffff;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 14px;
+    }
+
+    .guide-box {
+      font-size: 13.5px;
+      line-height: 1.6;
+    }
+
+    .guide-box h3 {
+      margin: 14px 0 4px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .guide-box h3:first-child {
+      margin-top: 0;
+    }
+
+    .guide-box p {
+      margin: 0;
+      color: var(--text-sub);
+    }
+
+    .guide-box strong {
+      color: var(--text);
+    }
+
+    .guide-example {
+      margin-top: 14px;
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+
+    .guide-example strong {
+      color: var(--text);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .section-meta {
+      font-size: 12.5px;
+      color: var(--text-sub);
+    }
+
+    .roster-input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    input, select {
+      font-family: inherit;
+      font-size: 15px;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--primary);
+    }
+
+    .roster-input-row input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .chip.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .chip-del {
+      color: var(--text-sub);
+      font-size: 14px;
+      line-height: 1;
+      padding: 0 2px;
+      border: none;
+      background: none;
+      cursor: pointer;
+    }
+
+    .fee-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .fee-label {
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .fee-sub {
+      font-size: 12.5px;
+      color: var(--text-sub);
+      margin-top: 2px;
+    }
+
+    .fee-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .fee-input-wrap input {
+      width: 124px;
+      text-align: right;
+      font-weight: 700;
+      font-size: 16px;
+    }
+
+    .layout-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 780px) {
+      .layout-grid {
+        grid-template-columns: 1.05fr 0.95fr;
+        align-items: start;
+      }
+    }
+
+    .player-row {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: var(--shadow);
+      margin-bottom: 10px;
+    }
+
+    .player-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .row-num {
+      width: 22px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-sub);
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .player-top select {
+      flex: 1;
+      font-weight: 600;
+      padding: 9px 12px;
+    }
+
+    .row-del {
+      border: none;
+      background: none;
+      color: var(--text-sub);
+      font-size: 18px;
+      cursor: pointer;
+      padding: 4px 6px;
+      line-height: 1;
+    }
+
+    .player-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .stepper {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sal-val {
+      min-width: 44px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .final-chip-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .final-chip-wrap span {
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+
+    .final-chip-wrap input {
+      width: 92px;
+      text-align: right;
+      font-weight: 700;
+      font-size: 16px;
+      padding: 8px 10px;
+    }
+
+    .player-sub {
+      margin: 8px 0 0 32px;
+      font-size: 12.5px;
+      color: var(--text-sub);
+    }
+
+    .add-row-btn {
+      width: 100%;
+      border: 1.5px dashed var(--border);
+      background: transparent;
+      color: var(--text);
+      border-radius: 14px;
+      padding: 13px;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-bottom: 10px;
+      font-family: inherit;
+    }
+
+    .autosave-note {
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--text-sub);
+      margin-bottom: 14px;
+    }
+
+    .autosave-note .ok {
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    .summary-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0;
+      font-size: 14px;
+    }
+
+    .summary-row .label {
+      color: var(--text-sub);
+    }
+
+    .summary-row .val {
+      font-weight: 700;
+    }
+
+    .measured-input {
+      width: 84px;
+      text-align: right;
+      padding: 6px 10px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .warn-banner {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--amber-bg);
+      color: var(--amber);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .action-bar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .action-bar .btn-primary {
+      flex: 1;
+      padding: 13px 16px;
+      font-size: 15.5px;
+    }
+
+    .confirm-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      font-size: 13.5px;
+    }
+
+    .result-head {
+      text-align: center;
+      margin: 8px 0 14px;
+    }
+
+    .result-head h2 {
+      margin: 0 0 4px;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .result-head p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+
+    .result-card {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .winner-badge {
+      position: absolute;
+      top: -10px;
+      left: 14px;
+      background: var(--winner-bg);
+      color: var(--winner-text);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+
+    .result-left {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .rank-num {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-sub);
+      min-width: 16px;
+      padding-top: 2px;
+    }
+
+    .res-name {
+      font-size: 16px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .res-meta {
+      font-size: 13px;
+      color: var(--text-sub);
+      line-height: 1.5;
+    }
+
+    .res-right {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .res-cash {
+      font-size: 16.5px;
+      font-weight: 800;
+    }
+
+    .res-record {
+      font-size: 13px;
+      color: var(--text-sub);
+      margin-top: 4px;
+    }
+
+    .pos { color: var(--blue); }
+    .neg { color: var(--red); }
+
+    .result-footnote {
+      font-size: 12.5px;
+      color: var(--text-sub);
+      line-height: 1.55;
+      margin: 10px 2px 14px;
+    }
+
+    .result-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .copy-fallback-row {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 14px;
+    }
+
+    .history-item {
+      border-top: 1px solid var(--border);
+      padding: 12px 0;
+    }
+
+    .history-item:first-child {
+      border-top: none;
+      padding-top: 0;
+    }
+
+    .history-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .history-date {
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+
+    .history-sub {
+      font-size: 12.5px;
+      color: var(--text-sub);
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(24px + env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(20px);
+      background: #111827;
+      color: #ffffff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 999;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1><span>♠</span> 정산 계산기</h1>
+      <button type="button" class="btn btn-primary btn-sm" id="toggleGuideBtn">정산방법 설명 ⌄</button>
+    </div>
+    <p class="subtitle">실제 게임 결과로 친구를 정산 — 이름·살·최종 칩만 넣으면 됩니다.</p>
+
+    <div class="card guide-box hidden" id="guideBox">
+      <h3>① 단위 — 칩은 실제 돈의 3배</h3>
+      <p>1살(바이인 1회) = 30만 칩 = <strong>실제 10만 원</strong>. 실제 금액은 항상 칩 ÷ 3 입니다.</p>
+
+      <h3>② 각자 순손익</h3>
+      <p>순손익(실제) = (최종 칩 − 살×30만) ÷ 3. 양수면 딴 사람, 음수면 잃은 사람입니다.</p>
+
+      <h3>②-a 3으로 안 나눠지면 격자 조정</h3>
+      <p>칩 ÷ 3 이 만원으로 딱 안 떨어지면, <strong>딴 사람은 3만 칩 단위로 내려서</strong>(삭감분은 하우스비로), <strong>잃은 사람은 올려서</strong>(부족분은 하우스비에서) 계산합니다. 예) 164만 딴 사람 → 162만으로, 5만 남은 잃은 사람 → 6만으로. 4.5만도 6만으로 올립니다. <strong>입력한 최종 칩은 그대로</strong> 두고 계산만 이렇게 합니다.</p>
+
+      <h3>③ 하우스비 — 적어둘 필요 없음(자동)</h3>
+      <p>칩은 사라지지 않으므로 <strong>판마다 뗀 하우스비 총액 = 전원 바이인 합 − 전원 최종 칩 합</strong>으로 자동 계산됩니다. 실물 하우스비 더미와 안 맞으면 누군가 칩을 잘못 센 것입니다(초과 시 경고 표시).</p>
+
+      <h3>④ 현금 — 실제 주고받는 돈</h3>
+      <p>딴 사람은 <strong>순이익의 20%만</strong> 받습니다(나머지 80%는 포기). 잃은 사람들은 <strong>(딴 사람들이 받는 20% 합 + 방값)</strong>을 잃은 비율대로 나눠 냅니다. 하우스비는 현금 정산과 무관하고, 금액은 합이 정확히 맞게 천원 단위로 반올림합니다.</p>
+
+      <h3>⑤ 기록 — 개인 통계용</h3>
+      <p>뽀찌 = 하우스비(실제) − 방값. 남으면 잃은 사람들에게 손실 비율로 나눠 <strong>기록상 손실만 완화</strong>합니다. 현금이 오가는 게 아니라 “오늘 얼마 잃었나” 통계용입니다.</p>
+
+      <div class="guide-example">
+        <strong>예)</strong> a +6만 · b +4만 / c −20만 · d −10만, 하우스비 60만 칩(실 20만), 방값 10만<br />
+        <strong>현금:</strong> c 8만 · d 4만 냄 → a 1.2만 · b 0.8만 받고 방값 10만 지불<br />
+        <strong>기록:</strong> 뽀찌 10만을 손실비 2:1 로 → c −13.3만, d −6.7만으로 기록
+      </div>
+    </div>
+
+    <div class="layout-grid">
+      <div class="left-col">
+        <div class="card">
+          <div class="section-head">
+            <span class="section-title">플레이어 명부</span>
+            <span class="section-meta" id="rosterCount">12명 · 자동 저장</span>
+          </div>
+          <div class="roster-input-row">
+            <input type="text" id="newPlayerName" placeholder="이름 등록 (한 번만)" maxlength="12" />
+            <button type="button" class="btn btn-primary btn-sm" id="addRosterBtn">+ 등록</button>
+          </div>
+          <div class="chips" id="rosterChips"></div>
+        </div>
+
+        <div class="card fee-card">
+          <div>
+            <div class="fee-label">게임방비 (실제)</div>
+            <div class="fee-sub">끝내고 게임방에 내는 돈 · 천원 단위</div>
+          </div>
+          <div class="fee-input-wrap">
+            <input type="number" id="roomFeeInput" inputmode="numeric" step="1000" min="0" />
+            <span>원</span>
+          </div>
+        </div>
+
+        <div id="rowsContainer"></div>
+
+        <button type="button" class="add-row-btn" id="addRowBtn">+ 행 추가</button>
+        <div class="autosave-note"><span class="ok">✓</span> 입력 즉시 자동 저장 — 게임 중엔 플레이어·살만 올려놔도 됩니다.</div>
+
+        <div class="card" id="summaryBox">
+          <div class="summary-row">
+            <span class="label">총 바이인</span>
+            <span class="val" id="sumTotalBuyIn">0살 = 0만 칩 (실 0만)</span>
+          </div>
+          <div class="summary-row">
+            <span class="label">최종 칩 합</span>
+            <span class="val" id="sumTotalFinal">0만 칩</span>
+          </div>
+          <div class="summary-row">
+            <span class="label">하우스비 (바이인 − 최종, 자동)</span>
+            <span class="val" id="sumHouseChip">0만 칩</span>
+          </div>
+          <div class="summary-row">
+            <span class="label">실측 하우스비 (직접 센 칩)</span>
+            <span class="val" style="display:flex; align-items:center; gap:6px;">
+              <input type="number" class="measured-input" id="measuredInput" placeholder="선택" inputmode="decimal" step="any" min="0" />
+              <span style="font-weight:500; color:var(--text-sub);">만 칩</span>
+            </span>
+          </div>
+          <div id="summaryWarnBox"></div>
+        </div>
+
+        <div class="confirm-strip hidden" id="resetConfirm">
+          <span>현재 입력 행과 방값을 초기화할까요?</span>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-sm" id="resetCancelBtn">취소</button>
+            <button type="button" class="btn btn-sm btn-danger" id="resetOkBtn">초기화</button>
+          </div>
+        </div>
+
+        <div class="action-bar">
+          <button type="button" class="btn btn-primary" id="calcBtn">🤝 정산하기</button>
+          <button type="button" class="btn" id="resetBtn">🧹 초기화</button>
+        </div>
+      </div>
+
+      <div class="right-col">
+        <div id="resultSection" class="hidden">
+          <div class="result-head">
+            <h2>정산 결과</h2>
+            <p id="resultSub"></p>
+          </div>
+          <div id="resultCards"></div>
+          <p class="result-footnote">
+            <strong>현금</strong> = 실제 오간 돈(딴 사람 순이익 20%, 잃은 사람이 방값 부담). <strong>기록</strong> = 개인 통계용 net(뽀찌로 손실 완화). 1살 = 30만 칩 = 실 10만.
+          </p>
+          <div class="result-actions">
+            <button type="button" class="btn" id="saveHistoryBtn">💾 기록 저장</button>
+            <button type="button" class="btn btn-primary" id="shareBtn">📤 이미지로 카톡 공유</button>
+          </div>
+          <div class="copy-fallback-row" style="gap:8px;">
+            <button type="button" class="btn btn-sm" id="shareTxtBtn">📄 텍스트 파일 공유</button>
+            <button type="button" class="btn btn-sm" id="toggleTextPreviewBtn">📋 공유 텍스트 보기</button>
+          </div>
+          <div class="card hidden" id="shareTextCard" style="margin-top:8px;">
+            <div class="section-head" style="margin-bottom:8px;">
+              <span class="section-title" style="font-size:13.5px;">카톡 공유용 정산표</span>
+              <span class="section-meta">길게 눌러 복사하세요</span>
+            </div>
+            <pre id="shareTextPreview" style="margin:0; white-space:pre-wrap; font-family:inherit; font-size:13px; line-height:1.5; user-select:text; -webkit-user-select:text;"></pre>
+          </div>
+        </div>
+
+        <div class="card hidden" id="historyCard">
+          <div class="section-head">
+            <span class="section-title">저장된 정산 기록</span>
+            <span class="section-meta" id="historyCount">0건</span>
+          </div>
+          <div id="historyList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const KEYS = {
+      roster: "holdem_roster",
+      roomFee: "holdem_room_fee",
+      rows: "holdem_rows",
+      measured: "holdem_measured_house",
+      history: "holdem_history",
+    };
+
+    const DEFAULT_ROSTER = ["진성", "성진", "영식", "성찬", "승현", "건영", "경민", "공훈", "재훈", "응균", "세웅", "연태"];
+    const DEFAULT_ROOM_FEE = 0;
+    const DEFAULT_ROWS = [];
+
+    function readJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    let roster = (() => {
+      const saved = readJson(KEYS.roster, null);
+      if (Array.isArray(saved) && saved.length > 0) return saved;
+      return [...DEFAULT_ROSTER];
+    })();
+    let roomFee = (() => {
+      const raw = localStorage.getItem(KEYS.roomFee);
+      return raw !== null ? Number(raw) : DEFAULT_ROOM_FEE;
+    })();
+    let rows = readJson(KEYS.rows, DEFAULT_ROWS.map(r => ({ ...r })));
+    let measuredHouse = (() => {
+      const raw = localStorage.getItem(KEYS.measured);
+      return raw !== null && raw !== "" ? Number(raw) : "";
+    })();
+    let historyList = readJson(KEYS.history, []);
+    let lastResult = null;
+    let guideOpen = false;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    function saveRoster() { localStorage.setItem(KEYS.roster, JSON.stringify(roster)); }
+    function saveRoomFee() { localStorage.setItem(KEYS.roomFee, String(roomFee || 0)); }
+    function saveRows() { localStorage.setItem(KEYS.rows, JSON.stringify(rows)); }
+    function saveMeasured() { localStorage.setItem(KEYS.measured, measuredHouse === "" ? "" : String(measuredHouse)); }
+    function saveHistory() { localStorage.setItem(KEYS.history, JSON.stringify(historyList)); }
+
+    function fmtNum(n) {
+      return Math.round(n).toLocaleString("ko-KR");
+    }
+
+    function fmtSignedWon(n) {
+      const r = Math.round(n);
+      if (r > 0) return "+" + r.toLocaleString("ko-KR") + "원";
+      if (r < 0) return "-" + Math.abs(r).toLocaleString("ko-KR") + "원";
+      return "0원";
+    }
+
+    function fmtSignedMan(n) {
+      const fixed = Number(n.toFixed(1));
+      if (fixed > 0) return "+" + fixed + "만";
+      if (fixed < 0) return fixed + "만";
+      return "0만";
+    }
+
+    function fmtSignedPlain(n) {
+      const fixed = Number(n.toFixed(1));
+      if (fixed > 0) return "+" + fixed;
+      return String(fixed);
+    }
+
+    function renderRoster() {
+      $("rosterCount").textContent = `${roster.length}명 · 자동 저장`;
+      const activeNames = new Set(rows.map(r => r.name));
+      const box = $("rosterChips");
+      box.innerHTML = "";
+      roster.forEach((name, idx) => {
+        const chip = document.createElement("div");
+        chip.className = "chip" + (activeNames.has(name) ? " active" : "");
+        const span = document.createElement("span");
+        span.textContent = name;
+        span.onclick = () => {
+          const existingIdx = rows.findIndex(r => r.name === name);
+          if (existingIdx >= 0) {
+            rows.splice(existingIdx, 1);
+            saveRows();
+            renderAll();
+          } else {
+            rows.push({ name, sal: 1, finalChip: 0 });
+            saveRows();
+            renderAll();
+          }
+        };
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "chip-del";
+        del.textContent = "×";
+        del.title = `${name} 삭제`;
+        del.onclick = (e) => {
+          e.stopPropagation();
+          roster.splice(idx, 1);
+          saveRoster();
+          renderAll();
+        };
+        chip.appendChild(span);
+        chip.appendChild(del);
+        box.appendChild(chip);
+      });
+    }
+
+    function renderRows() {
+      const container = $("rowsContainer");
+      container.innerHTML = "";
+      if (rows.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "card";
+        empty.style.textAlign = "center";
+        empty.style.color = "var(--text-sub)";
+        empty.style.fontSize = "13.5px";
+        empty.textContent = "위 플레이어 명부에서 이름을 누르거나 아래 '+ 행 추가'를 눌러 시작하세요.";
+        container.appendChild(empty);
+        return;
+      }
+      rows.forEach((row, idx) => {
+        const card = document.createElement("div");
+        card.className = "player-row";
+
+        const top = document.createElement("div");
+        top.className = "player-top";
+
+        const num = document.createElement("span");
+        num.className = "row-num";
+        num.textContent = String(idx + 1);
+
+        const sel = document.createElement("select");
+        const emptyOpt = document.createElement("option");
+        emptyOpt.value = "";
+        emptyOpt.textContent = "이름 선택";
+        if (!row.name) emptyOpt.selected = true;
+        sel.appendChild(emptyOpt);
+
+        const nameOptions = roster.includes(row.name) ? roster : [row.name, ...roster].filter(Boolean);
+        nameOptions.forEach(n => {
+          const opt = document.createElement("option");
+          opt.value = n;
+          opt.textContent = n;
+          if (n === row.name) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        sel.onchange = () => {
+          rows[idx].name = sel.value;
+          saveRows();
+          renderRoster();
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "row-del";
+        delBtn.textContent = "×";
+        delBtn.onclick = () => {
+          rows.splice(idx, 1);
+          saveRows();
+          renderAll();
+        };
+
+        top.appendChild(num);
+        top.appendChild(sel);
+        top.appendChild(delBtn);
+
+        const controls = document.createElement("div");
+        controls.className = "player-controls";
+
+        const stepper = document.createElement("div");
+        stepper.className = "stepper";
+
+        const minus = document.createElement("button");
+        minus.type = "button";
+        minus.className = "step-btn";
+        minus.textContent = "−";
+        minus.onclick = () => {
+          rows[idx].sal = Math.max(0, (Number(rows[idx].sal) || 0) - 1);
+          saveRows();
+          renderRows();
+          renderSummary();
+        };
+
+        const salSpan = document.createElement("span");
+        salSpan.className = "sal-val";
+        salSpan.textContent = `${row.sal}살`;
+
+        const plus = document.createElement("button");
+        plus.type = "button";
+        plus.className = "step-btn";
+        plus.textContent = "+";
+        plus.onclick = () => {
+          rows[idx].sal = (Number(rows[idx].sal) || 0) + 1;
+          saveRows();
+          renderRows();
+          renderSummary();
+        };
+
+        stepper.appendChild(minus);
+        stepper.appendChild(salSpan);
+        stepper.appendChild(plus);
+
+        const finalWrap = document.createElement("div");
+        finalWrap.className = "final-chip-wrap";
+        const lbl1 = document.createElement("span");
+        lbl1.textContent = "최종";
+        const inp = document.createElement("input");
+        inp.type = "number";
+        inp.inputMode = "decimal";
+        inp.step = "any";
+        inp.min = "0";
+        inp.value = row.finalChip;
+        inp.oninput = () => {
+          rows[idx].finalChip = inp.value === "" ? 0 : Number(inp.value);
+          saveRows();
+          renderSummary();
+        };
+        const lbl2 = document.createElement("span");
+        lbl2.textContent = "만 칩";
+
+        finalWrap.appendChild(lbl1);
+        finalWrap.appendChild(inp);
+        finalWrap.appendChild(lbl2);
+
+        controls.appendChild(stepper);
+        controls.appendChild(finalWrap);
+
+        const sub = document.createElement("div");
+        sub.className = "player-sub";
+        sub.textContent = `바이인 ${row.sal}살 = ${row.sal * 30}만 칩 · 실 ${row.sal * 10}만`;
+
+        card.appendChild(top);
+        card.appendChild(controls);
+        card.appendChild(sub);
+        container.appendChild(card);
+      });
+    }
+
+    function renderSummary() {
+      const totalSal = rows.reduce((s, r) => s + (Number(r.sal) || 0), 0);
+      const totalBuyInChip = totalSal * 30;
+      const totalBuyInMan = totalSal * 10;
+      const totalFinalChip = rows.reduce((s, r) => s + (Number(r.finalChip) || 0), 0);
+      const houseChip = Number((totalBuyInChip - totalFinalChip).toFixed(2));
+
+      $("sumTotalBuyIn").textContent = `${fmtNum(totalSal)}살 = ${fmtNum(totalBuyInChip)}만 칩 (실 ${fmtNum(totalBuyInMan)}만)`;
+      $("sumTotalFinal").textContent = `${fmtNum(totalFinalChip)}만 칩`;
+      $("sumHouseChip").textContent = `${fmtNum(houseChip)}만 칩`;
+
+      if (document.activeElement !== $("measuredInput")) {
+        $("measuredInput").value = measuredHouse === "" ? "" : measuredHouse;
+      }
+
+      const warnBox = $("summaryWarnBox");
+      if (houseChip < 0) {
+        warnBox.innerHTML = `<div class="warn-banner">⚠️ 최종 칩 합이 총 바이인보다 많습니다 (${Math.abs(houseChip)}만 칩 초과). 입력을 확인해 주세요.</div>`;
+      } else if (measuredHouse !== "" && !Number.isNaN(Number(measuredHouse))) {
+        const diff = Number((Number(measuredHouse) - houseChip).toFixed(2));
+        if (Math.abs(diff) > 0.01) {
+          warnBox.innerHTML = `<div class="warn-banner">⚠️ 실측 하우스비(${measuredHouse}만)와 자동 계산(${houseChip}만)이 ${diff > 0 ? "+" : ""}${diff}만 칩 차이납니다.</div>`;
+        } else {
+          warnBox.innerHTML = "";
+        }
+      } else {
+        warnBox.innerHTML = "";
+      }
+    }
+
+    function computeSettlement() {
+      const validRows = rows.filter(r => r.name);
+      if (validRows.length === 0) return null;
+
+      const totalSal = validRows.reduce((s, r) => s + (Number(r.sal) || 0), 0);
+      const totalBuyInChip = totalSal * 30;
+      const totalFinalChip = validRows.reduce((s, r) => s + (Number(r.finalChip) || 0), 0);
+      const houseChip = totalBuyInChip - totalFinalChip;
+      const houseRealWon = Math.round((houseChip / 3) * 10000);
+      const feeWon = Math.max(0, Number(roomFee) || 0);
+      const ppojjiWon = Math.max(0, houseRealWon - feeWon);
+
+      const players = validRows.map(r => {
+        const sal = Number(r.sal) || 0;
+        const finalChip = Number(r.finalChip) || 0;
+        const buyInChip = sal * 30;
+        const rawDiff = finalChip - buyInChip;
+        let adjFinalChip = finalChip;
+        if (rawDiff > 0) {
+          adjFinalChip = Math.floor(finalChip / 3) * 3;
+        } else if (rawDiff < 0) {
+          adjFinalChip = Math.ceil(finalChip / 3) * 3;
+        }
+        const adjOutMan = Math.round(adjFinalChip / 3);
+        const buyInMan = sal * 10;
+        const netMan = adjOutMan - buyInMan;
+        return {
+          name: r.name,
+          sal,
+          finalChip,
+          adjOutMan,
+          buyInMan,
+          netMan,
+          cashWon: 0,
+          recordWon: netMan * 10000,
+        };
+      });
+
+      const winners = players.filter(p => p.netMan > 0);
+      const losers = players.filter(p => p.netMan < 0);
+
+      let winnersCashSum = 0;
+      winners.forEach(w => {
+        w.cashWon = Math.round((w.netMan * 10000 * 0.2) / 1000) * 1000;
+        winnersCashSum += w.cashWon;
+      });
+
+      const totalLossMan = losers.reduce((s, l) => s + Math.abs(l.netMan), 0);
+      const losersNeedToPay = winnersCashSum + feeWon;
+
+      if (losers.length > 0 && totalLossMan > 0) {
+        const shares = losers.map(l => {
+          const exact = losersNeedToPay * (Math.abs(l.netMan) / totalLossMan);
+          const rounded = Math.round(exact / 1000) * 1000;
+          return { player: l, exact, rounded, err: exact - rounded };
+        });
+        let roundedSum = shares.reduce((s, x) => s + x.rounded, 0);
+        let diff = losersNeedToPay - roundedSum;
+        if (diff !== 0) {
+          const step = diff > 0 ? 1000 : -1000;
+          shares.sort((a, b) => (diff > 0 ? b.err - a.err : a.err - b.err));
+          let i = 0;
+          while (Math.abs(diff) >= 500 && i < shares.length) {
+            shares[i].rounded += step;
+            diff -= step;
+            i = (i + 1) % shares.length;
+          }
+        }
+        shares.forEach(s => {
+          s.player.cashWon = -s.rounded;
+          const relief = ppojjiWon > 0 ? ppojjiWon * (Math.abs(s.player.netMan) / totalLossMan) : 0;
+          s.player.recordWon = Math.round(s.player.netMan * 10000 + relief);
+        });
+      }
+
+      players.sort((a, b) => b.netMan - a.netMan || b.cashWon - a.cashWon);
+
+      return {
+        timestamp: new Date().toISOString(),
+        houseChip,
+        houseRealWon,
+        feeWon,
+        ppojjiWon,
+        players,
+      };
+    }
+
+    function renderResult(res) {
+      if (!res) return;
+      lastResult = res;
+      $("resultSection").classList.remove("hidden");
+      $("shareTextPreview").textContent = buildShareText(res);
+      $("resultSub").textContent = `하우스비 ${fmtNum(res.houseChip)}만 칩(실 ${fmtNum(res.houseRealWon)}원) · 뽀찌 ${fmtNum(res.ppojjiWon)}원`;
+
+      const cards = $("resultCards");
+      cards.innerHTML = "";
+      res.players.forEach((p, idx) => {
+        const card = document.createElement("div");
+        card.className = "result-card";
+
+        const badge = idx === 0 && p.netMan > 0 ? `<div class="winner-badge">👑 WINNER</div>` : "";
+        const netCls = p.netMan > 0 ? "pos" : p.netMan < 0 ? "neg" : "";
+        const cashCls = p.cashWon > 0 ? "pos" : p.cashWon < 0 ? "neg" : "";
+
+        card.innerHTML = `
+          ${badge}
+          <div class="result-left">
+            <div class="rank-num">${idx + 1}</div>
+            <div>
+              <div class="res-name">${p.name}</div>
+              <div class="res-meta">
+                ${p.sal}살<br />
+                최종 ${p.finalChip}만 칩<br />
+                실 net <span class="${netCls}" style="font-weight:700;">${fmtSignedMan(p.netMan)}</span>
+              </div>
+            </div>
+          </div>
+          <div class="res-right">
+            <div class="res-cash">현금 <span class="${cashCls}">${fmtSignedWon(p.cashWon)}</span></div>
+            <div class="res-record">기록 <span class="${netCls}">${fmtSignedWon(p.recordWon)}</span></div>
+          </div>
+        `;
+        cards.appendChild(card);
+      });
+    }
+
+    function buildShareText(res) {
+      const lines = [
+        `🃏 홀덤 정산 (${res.players.length}명)`,
+        `방값 ${fmtNum(res.feeWon)}원 · 하우스비 ${fmtNum(res.houseChip)}만 칩(실 ${fmtNum(res.houseRealWon)}원)`,
+        ``,
+        `[정산표 — 단위 만원 · 최종 = 실제 주고받는 현금]`,
+        ``,
+      ];
+      let sumBuyIn = 0;
+      let sumOut = 0;
+      let sumNet = 0;
+      let sumCashMan = 0;
+
+      res.players.forEach(p => {
+        const cashMan = p.cashWon / 10000;
+        const ppojjiAdj = Number((cashMan - p.netMan).toFixed(1));
+        sumBuyIn += p.buyInMan;
+        sumOut += p.adjOutMan;
+        sumNet += p.netMan;
+        sumCashMan += cashMan;
+
+        lines.push(`** ${p.name} **`);
+        lines.push(`바이인 ${p.buyInMan}`);
+        lines.push(`아웃 ${p.adjOutMan}`);
+        lines.push(`NET ${fmtSignedPlain(p.netMan)}`);
+        lines.push(`뽀찌가감 ${fmtSignedPlain(ppojjiAdj)}`);
+        lines.push(`최종 ${fmtSignedPlain(cashMan)}`);
+        lines.push(``);
+      });
+
+      const totalAdj = Number((sumCashMan - sumNet).toFixed(1));
+      lines.push(`** TOTAL **`);
+      lines.push(`바이인 ${sumBuyIn}`);
+      lines.push(`아웃 ${sumOut}`);
+      lines.push(`NET ${fmtSignedPlain(sumNet)}`);
+      lines.push(`뽀찌가감 ${fmtSignedPlain(totalAdj)}`);
+      lines.push(`최종 ${fmtSignedPlain(sumCashMan)} (방값 ${Number((res.feeWon / 10000).toFixed(1))}만 포함 0)`);
+
+      return lines.join("\n");
+    }
+
+    function renderHistory() {
+      const card = $("historyCard");
+      if (!historyList.length) {
+        card.classList.add("hidden");
+        return;
+      }
+      card.classList.remove("hidden");
+      $("historyCount").textContent = `${historyList.length}건`;
+      const list = $("historyList");
+      list.innerHTML = "";
+      historyList.slice(0, 10).forEach((item, idx) => {
+        const d = new Date(item.timestamp);
+        const dateStr = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+        const winner = item.players[0];
+        const row = document.createElement("div");
+        row.className = "history-item";
+        row.innerHTML = `
+          <div class="history-top">
+            <span class="history-date">${dateStr} · ${item.players.length}명 (1위 ${winner.name} ${fmtSignedWon(winner.cashWon)})</span>
+            <button type="button" class="btn btn-sm" data-idx="${idx}">불러오기</button>
+          </div>
+          <div class="history-sub">방값 ${fmtNum(item.feeWon)}원 · 하우스비 ${fmtNum(item.houseChip)}만 칩 · 뽀찌 ${fmtNum(item.ppojjiWon)}원</div>
+        `;
+        row.querySelector("button").onclick = () => {
+          renderResult(item);
+          $("resultSection").scrollIntoView({ behavior: "smooth" });
+        };
+        list.appendChild(row);
+      });
+    }
+
+    function renderAll() {
+      $("roomFeeInput").value = roomFee;
+      renderRoster();
+      renderRows();
+      renderSummary();
+      renderHistory();
+    }
+
+    $("measuredInput").oninput = (e) => {
+      measuredHouse = e.target.value === "" ? "" : Number(e.target.value);
+      saveMeasured();
+      renderSummary();
+    };
+
+    $("toggleGuideBtn").onclick = () => {
+      guideOpen = !guideOpen;
+      $("guideBox").classList.toggle("hidden", !guideOpen);
+      $("toggleGuideBtn").textContent = guideOpen ? "정산방법 설명 ⌃" : "정산방법 설명 ⌄";
+    };
+
+    $("addRosterBtn").onclick = () => {
+      const inp = $("newPlayerName");
+      const name = inp.value.trim();
+      if (!name) return;
+      if (!roster.includes(name)) {
+        roster.push(name);
+        saveRoster();
+      }
+      inp.value = "";
+      renderAll();
+    };
+
+    $("newPlayerName").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") $("addRosterBtn").click();
+    });
+
+    $("roomFeeInput").oninput = (e) => {
+      roomFee = e.target.value === "" ? 0 : Number(e.target.value);
+      saveRoomFee();
+    };
+
+    $("addRowBtn").onclick = () => {
+      rows.push({ name: "", sal: 1, finalChip: 0 });
+      saveRows();
+      renderAll();
+    };
+
+    $("calcBtn").onclick = () => {
+      if (rows.length === 0) {
+        showToast("플레이어를 추가해 주세요.");
+        return;
+      }
+      if (rows.some(r => !r.name)) {
+        showToast("이름이 비어 있는 행을 선택해 주세요.");
+        return;
+      }
+      const res = computeSettlement();
+      if (!res) {
+        showToast("플레이어를 입력해 주세요.");
+        return;
+      }
+      renderResult(res);
+      $("resultSection").scrollIntoView({ behavior: "smooth" });
+    };
+
+    $("resetBtn").onclick = () => {
+      $("resetConfirm").classList.toggle("hidden");
+    };
+
+    $("resetCancelBtn").onclick = () => {
+      $("resetConfirm").classList.add("hidden");
+    };
+
+    $("resetOkBtn").onclick = () => {
+      $("resetConfirm").classList.add("hidden");
+      rows = [];
+      roomFee = 0;
+      measuredHouse = "";
+      saveRows();
+      saveRoomFee();
+      saveMeasured();
+      $("resultSection").classList.add("hidden");
+      $("shareTextCard").classList.add("hidden");
+      renderAll();
+      showToast("모든 행을 비웠어요.");
+    };
+
+    $("saveHistoryBtn").onclick = () => {
+      if (!lastResult) return;
+      historyList.unshift(lastResult);
+      if (historyList.length > 30) historyList = historyList.slice(0, 30);
+      saveHistory();
+      renderHistory();
+      showToast("정산 기록을 저장했어요.");
+    };
+
+    function triggerDownloadShare(url, filename) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    function renderResultImageDataUrl(res) {
+      const width = 760;
+      const rowH = 74;
+      const headerH = 140;
+      const footerH = 70;
+      const height = headerH + res.players.length * rowH + footerH;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = "#1e293b";
+      ctx.font = "bold 28px Pretendard, -apple-system, sans-serif";
+      ctx.fillText(`🃏 홀덤 정산 (${res.players.length}명)`, 36, 54);
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "20px Pretendard, -apple-system, sans-serif";
+      ctx.fillText(`방값 ${fmtNum(res.feeWon)}원 · 하우스비 ${fmtNum(res.houseChip)}만 칩(실 ${fmtNum(res.houseRealWon)}원) · 뽀찌 ${fmtNum(res.ppojjiWon)}원`, 36, 92);
+
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(36, 118);
+      ctx.lineTo(width - 36, 118);
+      ctx.stroke();
+
+      res.players.forEach((p, idx) => {
+        const y = headerH + idx * rowH;
+        ctx.fillStyle = idx % 2 === 0 ? "#f8fafc" : "#ffffff";
+        ctx.fillRect(36, y, width - 72, rowH - 8);
+
+        ctx.fillStyle = "#111827";
+        ctx.font = "bold 23px Pretendard, -apple-system, sans-serif";
+        const rankPrefix = idx === 0 && p.netMan > 0 ? "👑 " : `${idx + 1}. `;
+        ctx.fillText(`${rankPrefix}${p.name}`, 52, y + 32);
+
+        ctx.fillStyle = "#64748b";
+        ctx.font = "17px Pretendard, -apple-system, sans-serif";
+        ctx.fillText(`${p.sal}살 · 최종 ${p.finalChip}만 칩 · 실 net ${fmtSignedMan(p.netMan)}`, 52, y + 57);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = p.cashWon > 0 ? "#2563eb" : p.cashWon < 0 ? "#dc2626" : "#111827";
+        ctx.font = "bold 24px Pretendard, -apple-system, sans-serif";
+        ctx.fillText(`현금 ${fmtSignedWon(p.cashWon)}`, width - 52, y + 32);
+
+        ctx.fillStyle = "#64748b";
+        ctx.font = "17px Pretendard, -apple-system, sans-serif";
+        ctx.fillText(`기록 ${fmtSignedWon(p.recordWon)}`, width - 52, y + 57);
+        ctx.textAlign = "left";
+      });
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "16px Pretendard, -apple-system, sans-serif";
+      ctx.fillText("현금 = 실제 오간 돈(딴 사람 순이익 20%, 잃은 사람 방값 부담) · 1살 = 30만 칩 = 실 10만", 36, height - 26);
+
+      return canvas.toDataURL("image/png");
+    }
+
+    function isMobileBrowser() {
+      const ua = navigator.userAgent || "";
+      if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
+      // iPadOS 13+ 는 Macintosh로 보고되지만 터치 포인트가 있습니다.
+      return /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    }
+
+    function dataUrlToFile(dataUrl, filename) {
+      try {
+        const parts = dataUrl.split(",");
+        const mimeMatch = parts[0].match(/:(.*?);/);
+        const mime = mimeMatch ? mimeMatch[1] : "image/png";
+        const bin = atob(parts[1]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new File([bytes], filename, { type: mime });
+      } catch (err) {
+        return null;
+      }
+    }
+
+    $("shareBtn").onclick = () => {
+      if (!lastResult) return;
+      const dataUrl = renderResultImageDataUrl(lastResult);
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+      const filename = `홀덤정산_${stamp}.png`;
+      const file = dataUrlToFile(dataUrl, filename);
+
+      // 모바일 브라우저에서만 공유 시트를 먼저 띄운다(데스크톱은 공유창이 뜨지 않아 파일 저장으로 안내).
+      if (isMobileBrowser() && file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator
+          .share({ files: [file], title: `홀덤 정산 (${lastResult.players.length}명)` })
+          .catch(err => {
+            if (!err || err.name !== "AbortError") triggerDownloadShare(dataUrl, filename);
+          });
+        return;
+      }
+      triggerDownloadShare(dataUrl, filename);
+    };
+
+    $("shareTxtBtn").onclick = () => {
+      if (!lastResult) return;
+      const text = buildShareText(lastResult);
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+      triggerDownloadShare(url, `홀덤정산_${stamp}.txt`);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    };
+
+    $("toggleTextPreviewBtn").onclick = () => {
+      if (!lastResult) return;
+      const card = $("shareTextCard");
+      const willShow = card.classList.contains("hidden");
+      card.classList.toggle("hidden", !willShow);
+      $("toggleTextPreviewBtn").textContent = willShow ? "📋 공유 텍스트 닫기" : "📋 공유 텍스트 보기";
+      if (willShow) {
+        $("shareTextPreview").textContent = buildShareText(lastResult);
+      }
+    };
+
+    renderAll();
+  </script>
+</body>
+</html>
