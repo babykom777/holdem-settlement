@@ -708,7 +708,7 @@
             <div class="fee-sub">끝내고 게임방에 내는 돈 · 천원 단위</div>
           </div>
           <div class="fee-input-wrap">
-            <input type="number" id="roomFeeInput" inputmode="numeric" step="1000" min="0" />
+            <input type="number" id="roomFeeInput" placeholder="0" inputmode="numeric" step="1000" min="0" />
             <span>원</span>
           </div>
         </div>
@@ -892,7 +892,7 @@
             saveRows();
             renderAll();
           } else {
-            rows.push({ name, sal: 1, finalChip: 0 });
+            rows.push({ name, sal: 1, finalChip: "" });
             saveRows();
             renderAll();
           }
@@ -1018,9 +1018,10 @@
         inp.inputMode = "decimal";
         inp.step = "any";
         inp.min = "0";
-        inp.value = row.finalChip;
+        inp.placeholder = "0";
+        inp.value = (row.finalChip === "" || row.finalChip == null) ? "" : row.finalChip;
         inp.oninput = () => {
-          rows[idx].finalChip = inp.value === "" ? 0 : Number(inp.value);
+          rows[idx].finalChip = inp.value === "" ? "" : Number(inp.value);
           saveRows();
           renderSummary();
         };
@@ -1274,7 +1275,7 @@
     }
 
     function renderAll() {
-      $("roomFeeInput").value = roomFee;
+      $("roomFeeInput").value = (roomFee === "" || roomFee === 0 || roomFee == null) ? "" : roomFee;
       renderRoster();
       renderRows();
       renderSummary();
@@ -1310,12 +1311,12 @@
     });
 
     $("roomFeeInput").oninput = (e) => {
-      roomFee = e.target.value === "" ? 0 : Number(e.target.value);
+      roomFee = e.target.value === "" ? "" : Number(e.target.value);
       saveRoomFee();
     };
 
     $("addRowBtn").onclick = () => {
-      rows.push({ name: "", sal: 1, finalChip: 0 });
+      rows.push({ name: "", sal: 1, finalChip: "" });
       saveRows();
       renderAll();
     };
