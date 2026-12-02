@@ -1262,13 +1262,21 @@
         row.innerHTML = `
           <div class="history-top">
             <span class="history-date">${dateStr} · ${item.players.length}명 (1위 ${winner.name} ${fmtSignedWon(winner.cashWon)})</span>
-            <button type="button" class="btn btn-sm" data-idx="${idx}">불러오기</button>
+            <div style="display:flex; gap:6px; flex-shrink:0;">
+              <button type="button" class="btn btn-sm load-btn">불러오기</button>
+              <button type="button" class="btn btn-sm btn-danger del-btn">삭제</button>
+            </div>
           </div>
           <div class="history-sub">방값 ${fmtNum(item.feeWon)}원 · 하우스비 ${fmtNum(item.houseChip)}만 칩 · 뽀찌 ${fmtNum(item.ppojjiWon)}원</div>
         `;
-        row.querySelector("button").onclick = () => {
+        row.querySelector(".load-btn").onclick = () => {
           renderResult(item);
           $("resultSection").scrollIntoView({ behavior: "smooth" });
+        };
+        row.querySelector(".del-btn").onclick = () => {
+          historyList.splice(idx, 1);
+          saveHistory();
+          renderHistory();
         };
         list.appendChild(row);
       });
