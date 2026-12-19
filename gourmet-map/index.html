@@ -138,6 +138,31 @@ h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; letter-spac
 .loc-btn:disabled { opacity: .65; cursor: default; }
 .loc-btn .glyph { width: 18px; height: 18px; color: #60A5FA; }
 
+.home-btn {
+  position: absolute; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 600;
+  height: 44px; padding: 0 15px 0 12px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .16); background: rgba(17, 18, 20, .92); color: #FFFFFF;
+  font-size: 13px; font-weight: 800; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .32); cursor: pointer;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  transition: transform .12s ease-out;
+}
+.home-btn:active { transform: scale(.96); }
+.home-btn:disabled { opacity: .65; cursor: default; }
+.home-pin {
+  display: flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 50%;
+  background: #FFFFFF; border: 2.5px solid #111214;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .4); font-size: 16px; line-height: 1;
+}
+.home-popup-actions { display: flex; gap: 6px; margin-top: 8px; }
+.home-popup-btn {
+  padding: 5px 9px; border-radius: 8px; border: 1px solid #D1D5DB;
+  background: #F9FAFB; color: #111827; font-size: 11px; font-weight: 700; cursor: pointer;
+}
+.home-popup-btn.del { color: #DC2626; border-color: #FECACA; background: #FEF2F2; }
+
 .map-note {
   position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 620;
   padding: 9px 14px; border-radius: 999px; background: rgba(17, 18, 20, .92);
@@ -249,6 +274,10 @@ h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; letter-spac
       <span><i style="background:#10B981"></i>가본 곳</span>
       <span><span class="star-dot">★</span>재방문 ★</span>
     </div>
+    <button type="button" class="home-btn" id="homeBtn" aria-label="우리집 위치 저장 또는 이동">
+      <span aria-hidden="true">🏠</span>
+      <span id="homeLabel">우리집 저장</span>
+    </button>
     <button type="button" class="loc-btn" id="locBtn" aria-label="내 위치로 이동">
       <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"></circle><path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"></circle></svg>
       <span id="locLabel">내 위치</span>
@@ -661,6 +690,102 @@ h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; letter-spac
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   });
+
+  /* ───────── home pin (localStorage only) ───────── */
+  var HOME_KEY = 'gamap_home_v1';
+  var homeBtn = document.getElementById('homeBtn');
+  var homeLabel = document.getElementById('homeLabel');
+  var homeMarker = null;
+
+  function loadHome() {
+    try {
+      var raw = localStorage.getItem(HOME_KEY);
+      if (!raw) return null;
+      var obj = JSON.parse(raw);
+      if (obj && typeof obj.lat === 'number' && typeof obj.lng === 'number') return obj;
+    } catch (e) {}
+    return null;
+  }
+
+  function renderHomePin(home) {
+    if (homeMarker) { map.removeLayer(homeMarker); homeMarker = null; }
+    if (!home) {
+      homeLabel.textContent = '우리집 저장';
+      return;
+    }
+    homeLabel.textContent = '우리집';
+    var icon = L.divIcon({
+      className: '',
+      html: '<div class="home-pin">🏠</div>',
+      iconSize: [30, 30],
+      iconAnchor: [15, 15]
+    });
+    homeMarker = L.marker([home.lat, home.lng], { icon: icon, zIndexOffset: 650 }).addTo(map);
+    var box = document.createElement('div');
+    box.innerHTML = '<div style="font-weight:800;font-size:13px;color:#111827">🏠 우리집</div><div style="font-size:11px;color:#6B7280;margin-top:2px">이 폰에만 저장된 위치예요</div>';
+    var acts = document.createElement('div');
+    acts.className = 'home-popup-actions';
+    var resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'home-popup-btn';
+    resetBtn.textContent = '현재 위치로 재설정';
+    resetBtn.onclick = function () {
+      homeMarker.closePopup();
+      saveCurrentAsHome();
+    };
+    var delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'home-popup-btn del';
+    delBtn.textContent = '삭제';
+    delBtn.onclick = function () {
+      try { localStorage.removeItem(HOME_KEY); } catch (e) {}
+      renderHomePin(null);
+      showToast('우리집 핀을 삭제했어요');
+    };
+    acts.appendChild(resetBtn);
+    acts.appendChild(delBtn);
+    box.appendChild(acts);
+    homeMarker.bindPopup(box);
+  }
+
+  function saveCurrentAsHome() {
+    if (!navigator.geolocation) {
+      showToast('이 브라우저에서는 위치 기능을 사용할 수 없어요');
+      return;
+    }
+    homeBtn.disabled = true;
+    homeLabel.textContent = '저장 중…';
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        var home = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        try { localStorage.setItem(HOME_KEY, JSON.stringify(home)); } catch (e) {}
+        renderHomePin(home);
+        map.flyTo([home.lat, home.lng], 15, { animate: true, duration: 0.6 });
+        homeBtn.disabled = false;
+        showToast('현재 위치를 우리집으로 저장했어요 (이 폰에만 저장)');
+      },
+      function (err) {
+        homeBtn.disabled = false;
+        renderHomePin(loadHome());
+        var msg = '현재 위치를 가져오지 못했어요';
+        if (err && err.code === 1) msg = '위치 권한을 허용해 주세요';
+        showToast(msg);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }
+
+  homeBtn.addEventListener('click', function () {
+    var home = loadHome();
+    if (home) {
+      map.flyTo([home.lat, home.lng], 15, { animate: true, duration: 0.6 });
+      showToast('우리집으로 이동했어요');
+    } else {
+      saveCurrentAsHome();
+    }
+  });
+
+  renderHomePin(loadHome());
 
   /* ───────── init ───────── */
   window.addEventListener('resize', function () { map.invalidateSize(); });
