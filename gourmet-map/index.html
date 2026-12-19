@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#111214">
+<title>맛집 아카이브 지도</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #111214;
+  --card: #1B1C20;
+  --card-2: #23252B;
+  --field: #16171B;
+  --line: #2A2C32;
+  --line-2: #3B3E46;
+  --text: #F3F4F6;
+  --quiet: #9BA1AA;
+  --faint: #7E858F;
+  --accent: #E08A3C;
+  --accent-soft: rgba(224, 138, 60, .15);
+  --todo: #f97316;
+  --done: #10b981;
+  --revisit: #f59e0b;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text); }
+body {
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: 15px; line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all; overflow-wrap: break-word;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; }
+input { font: inherit; }
+[hidden] { display: none !important; }
+.glyph { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+.app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; min-width: 0; }
+
+/* ───────── header ───────── */
+.top {
+  flex: none; position: relative; z-index: 20;
+  display: flex; flex-direction: column; gap: 9px;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.brand-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; min-width: 0; }
+h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.count-badge {
+  flex: none; display: inline-flex; align-items: center; height: 30px; padding: 0 11px;
+  border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+  font-size: 13px; font-weight: 800; white-space: nowrap;
+}
+
+.search-box { position: relative; min-width: 0; }
+.search-box .search-ic { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--faint); pointer-events: none; }
+#q {
+  display: block; width: 100%; height: 46px; padding: 0 44px 0 38px;
+  border-radius: 13px; background: var(--field); border: 1px solid var(--line);
+  color: var(--text); font-size: 16px; -webkit-appearance: none; appearance: none; outline: none;
+}
+#q::placeholder { color: var(--faint); font-size: 14px; }
+#q:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.q-clear {
+  position: absolute; right: 2px; top: 50%; transform: translateY(-50%);
+  width: 44px; height: 44px; border: 0; background: transparent; color: var(--quiet);
+  display: flex; align-items: center; justify-content: center; border-radius: 999px; cursor: pointer;
+}
+.q-clear .glyph { width: 16px; height: 16px; }
+.q-clear:active { transform: translateY(-50%) scale(.92); }
+
+.filters { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.chip-row {
+  display: flex; gap: 7px; overflow-x: auto; overflow-y: hidden;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  padding: 1px 0; min-width: 0;
+}
+.chip-row::-webkit-scrollbar { display: none; }
+.chip {
+  flex: none; min-height: 44px; padding: 0 15px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--line); color: #D4D7DD;
+  font-size: 14px; font-weight: 600; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: transform .12s ease-out, background .15s ease, color .15s ease, border-color .15s ease;
+}
+.chip:active { transform: scale(.96); }
+.chip.active { background: #FFFFFF; border-color: #FFFFFF; color: #111214; font-weight: 800; }
+
+/* ───────── map ───────── */
+.map-wrap { position: relative; flex: 1; min-height: 0; min-width: 0; background: #E9E6DF; }
+#map { position: absolute; inset: 0; z-index: 1; background: #E9E6DF; }
+.leaflet-container { font-family: inherit; background: #E9E6DF; }
+.leaflet-touch .leaflet-control-zoom a, .leaflet-control-zoom a {
+  width: 42px !important; height: 42px !important; line-height: 42px !important;
+  background: rgba(17, 18, 20, .92) !important; color: #F3F4F6 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, .12) !important; font-size: 20px;
+}
+.leaflet-control-zoom { border: 0 !important; border-radius: 12px !important; overflow: hidden; box-shadow: 0 4px 14px rgba(0, 0, 0, .28) !important; }
+.leaflet-control-zoom a:hover { background: #23252B !important; color: #FFFFFF !important; }
+.leaflet-control-zoom a.leaflet-disabled { background: rgba(17, 18, 20, .5) !important; color: #7E858F !important; }
+.leaflet-bottom { bottom: env(safe-area-inset-bottom) !important; }
+.leaflet-right { right: env(safe-area-inset-right) !important; }
+.leaflet-control-attribution { background: rgba(255, 255, 255, .78) !important; color: #333333 !important; font-size: 10px; border-radius: 6px 0 0 0; }
+.leaflet-control-attribution a { color: #1D4ED8 !important; }
+.map-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: #333; font-size: 15px; font-weight: 600; line-height: 1.6; }
+
+.legend {
+  position: absolute; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 600;
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 7px 10px; border-radius: 12px;
+  background: rgba(17, 18, 20, .86); border: 1px solid rgba(255, 255, 255, .1);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  font-size: 11px; font-weight: 600; color: #D4D7DD; pointer-events: none; white-space: nowrap;
+}
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 9px; height: 9px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1.5px #FFFFFF; }
+
+.loc-btn {
+  position: absolute; right: 12px; bottom: calc(30px + env(safe-area-inset-bottom)); z-index: 600;
+  height: 46px; padding: 0 16px 0 12px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .16); background: rgba(17, 18, 20, .92); color: #FFFFFF;
+  font-size: 13px; font-weight: 800; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .32); cursor: pointer;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  transition: transform .12s ease-out;
+}
+.loc-btn:active { transform: scale(.96); }
+.loc-btn:disabled { opacity: .65; cursor: default; }
+.loc-btn .glyph { width: 18px; height: 18px; color: #60A5FA; }
+
+.map-note {
+  position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 620;
+  padding: 9px 14px; border-radius: 999px; background: rgba(17, 18, 20, .92);
+  border: 1px solid var(--line-2); color: var(--text); font-size: 13px; font-weight: 700;
+  white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, .3); pointer-events: none;
+}
+.toast {
+  position: absolute; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  z-index: 700; max-width: calc(100% - 32px);
+  padding: 9px 14px; border-radius: 999px; background: rgba(17, 18, 20, .94);
+  border: 1px solid var(--line-2); color: var(--text); font-size: 13px; font-weight: 600;
+  text-align: center; box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
+}
+
+/* ───────── bottom sheet ───────── */
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
+  display: flex; justify-content: center; pointer-events: none;
+}
+.sheet-card {
+  pointer-events: auto;
+  width: 100%; max-width: 560px;
+  max-height: 70vh; max-height: 70dvh; overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  background: var(--card); border: 1px solid var(--line); border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  padding: 10px 16px calc(18px + env(safe-area-inset-bottom));
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, .45);
+  animation: sheetUp .18s ease-out;
+}
+@keyframes sheetUp { from { transform: translateY(18px); opacity: 0; } to { transform: none; opacity: 1; } }
+.sheet-grip { width: 36px; height: 4px; border-radius: 999px; background: var(--line-2); margin: 0 auto 8px; }
+.sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.sheet-badges { display: flex; flex-wrap: wrap; gap: 5px; padding-top: 4px; min-width: 0; }
+.badge {
+  display: inline-block; max-width: 100%; padding: 3px 8px; border-radius: 8px;
+  font-size: 12px; font-weight: 700; line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.badge.region { background: var(--accent-soft); color: var(--accent); }
+.badge.cat { background: var(--line); color: #C7CBD2; }
+.badge.status.todo { background: rgba(249, 115, 22, .16); color: #FDBA74; }
+.badge.status.done { background: rgba(16, 185, 129, .16); color: #6EE7B7; }
+.badge.status.revisit { background: rgba(245, 158, 11, .16); color: #FCD34D; }
+.sheet-close {
+  flex: none; width: 44px; height: 44px; margin: -9px -9px 0 0; padding: 0; border: 0; background: transparent;
+  color: var(--quiet); display: flex; align-items: center; justify-content: center; border-radius: 999px; cursor: pointer;
+}
+.sheet-close:active { transform: scale(.92); }
+.sheet-close .glyph { width: 20px; height: 20px; }
+.sheet-name { margin: 6px 0 2px; font-size: 22px; line-height: 1.25; font-weight: 800; letter-spacing: -.02em; text-wrap: balance; }
+.sheet-menu { font-size: 15px; color: #CFD3DA; margin-bottom: 8px; }
+.sheet-memo { font-size: 14px; line-height: 1.6; color: #DADDE2; white-space: pre-wrap; margin-bottom: 12px; }
+.sheet-actions { display: flex; flex-direction: column; gap: 8px; }
+.sheet-phone {
+  min-height: 46px; padding: 0 14px; border-radius: 12px; background: var(--card-2); color: var(--text);
+  font-size: 14px; font-weight: 700; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  transition: transform .12s ease-out;
+}
+.sheet-phone:active { transform: scale(.97); }
+.sheet-phone .glyph { width: 18px; height: 18px; color: var(--quiet); }
+.sheet-map-btn {
+  min-height: 50px; padding: 0 14px; border-radius: 13px; border: 0;
+  background: var(--accent); color: #111214;
+  font-size: 15px; font-weight: 800; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  transition: transform .12s ease-out;
+}
+.sheet-map-btn:active { transform: scale(.97); }
+.sheet-map-btn .glyph { width: 19px; height: 19px; stroke-width: 2.2; }
+
+@media (min-width: 760px) {
+  .top { padding-left: 20px; padding-right: 20px; gap: 10px; }
+  h1 { font-size: 22px; }
+  .filters { flex-direction: row; gap: 10px; }
+  .filters .chip-row { flex: 1 1 0; }
+  .sheet { padding: 0 20px 20px; }
+  .sheet-card { border-radius: 20px; border-bottom: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand-row">
+      <h1>맛집 아카이브 지도</h1>
+      <span class="count-badge" id="countBadge" aria-live="polite">0/113곳</span>
+    </div>
+    <div class="search-box">
+      <svg class="glyph search-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M16.5 16.5L21 21"></path></svg>
+      <input id="q" type="text" inputmode="search" enterkeyhint="search" autocomplete="off"
+             placeholder="상호명, 동네, 메뉴, 종류 검색 (예: 국밥, 논현동, 게장)" aria-label="맛집 검색">
+      <button type="button" class="q-clear" id="qClear" hidden aria-label="검색어 지우기">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+    <div class="filters">
+      <div class="chip-row" id="rowRegion" role="group" aria-label="지역 필터"></div>
+      <div class="chip-row" id="rowVisit" role="group" aria-label="방문 여부 필터"></div>
+    </div>
+  </header>
+
+  <main class="map-wrap">
+    <div id="map" aria-label="맛집 지도"></div>
+    <div class="map-note" id="emptyNote" hidden>조건에 맞는 맛집이 없어요</div>
+    <div class="legend" aria-label="범례">
+      <span><i style="background:#f97316"></i>안 가본 곳</span>
+      <span><i style="background:#10b981"></i>가본 곳</span>
+      <span><i style="background:#f59e0b"></i>재방문 ★</span>
+    </div>
+    <button type="button" class="loc-btn" id="locBtn" aria-label="내 위치로 이동">
+      <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"></circle><path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"></circle></svg>
+      <span id="locLabel">내 위치</span>
+    </button>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  </main>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-card" role="dialog" aria-labelledby="sheetName">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <div class="sheet-badges" id="sheetBadges"></div>
+      <button type="button" class="sheet-close" id="sheetClose" aria-label="상세 닫기">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+    <h2 class="sheet-name" id="sheetName"></h2>
+    <div class="sheet-menu" id="sheetMenu"></div>
+    <div class="sheet-memo" id="sheetMemo"></div>
+    <div class="sheet-actions">
+      <a class="sheet-phone" id="sheetPhone" hidden>
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2z"></path></svg>
+        <span id="sheetPhoneLabel"></span>
+      </a>
+      <a class="sheet-map-btn" id="sheetMapBtn" target="_blank" rel="noopener">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
+        <span id="sheetMapLabel">네이버 지도에서 보기</span>
+      </a>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function () {
+  'use strict';
+
+  /* 맛집 아카이브 113곳 (좌표: SEED_COORDS, 지도 링크: data-map-id 앵커) */
+  var RESTAURANTS = [{"id":"seed1","name":"Peak Teppanyaki","kind":"overseas","area":"중국","locality":"상하이","category":"양식","menu":"철판요리·코스","memo":"1/2(토) 18:30 4인 예약 확정 · 리버뷰 석 확인 필요","phone":"","visited":false,"revisit":false,"lat":31.218294,"lng":121.506895,"mapUrl":"https://www.google.com/maps/search/?api=1&query=Peak%20Teppanyaki%20Shanghai"},{"id":"seed2","name":"점도덕 (Diandoude)","kind":"overseas","area":"중국","locality":"상하이","category":"중식","menu":"하가우·홍미창펀·딤섬","memo":"희연 추천 · 신천지·홍차오 등 지점 다수","phone":"","visited":false,"revisit":false,"lat":31.21154,"lng":121.47647,"mapUrl":"https://www.google.com/maps/search/?api=1&query=Diandoude%20Shanghai"},{"id":"seed3","name":"헌지우이치엔 (很久以前)","kind":"overseas","area":"중국","locality":"상하이","category":"고기·구이","menu":"양꼬치","memo":"희연 추천 · 웨이팅 긴 편이라 오픈런·미니프로그램 줄서기 권장","phone":"","visited":false,"revisit":false,"lat":31.23488,"lng":121.474773,"mapUrl":"https://www.google.com/maps/search/?api=1&query=%E5%BE%88%E4%B9%85%E4%BB%A5%E5%89%8D%20Shanghai"},{"id":"seed4","name":"곡수란정","kind":"overseas","area":"중국","locality":"상하이","category":"중식","menu":"상하이 요리","memo":"1/1 점심·저녁 동선 후보","phone":"","visited":false,"revisit":false,"lat":31.19015,"lng":121.38405,"mapUrl":"https://www.google.com/maps/search/?api=1&query=%E6%9B%B2%E6%B0%B4%E5%85%B0%E4%BA%AD%20Shanghai"},{"id":"seed5","name":"따동 (Da Dong)","kind":"overseas","area":"중국","locality":"상하이","category":"중식","menu":"베이징덕","memo":"1/3 저녁 후보 · 사전 전화 예약 필요","phone":"","visited":false,"revisit":false,"lat":31.236978,"lng":121.501647,"mapUrl":"https://www.google.com/maps/search/?api=1&query=Da%20Dong%20Shanghai"},{"id":"seed6","name":"논현 탕탕집","kind":"domestic","area":"서울","locality":"강남구 논현동","category":"한식·국밥","menu":"탕·수육","memo":"방문 완료","phone":"","visited":false,"revisit":false,"lat":37.510626,"lng":127.022987,"mapUrl":"https://m.place.naver.com/place/37867681/home"},{"id":"seed7","name":"백년옥","kind":"domestic","area":"서울","locality":"서초구 서초동","category":"한식·국밥","menu":"자연식 순두부·두부요리","memo":"서울 서초구 남부순환로 2407 (예술의전당·남부터미널 인근)","phone":"02-523-2860","visited":false,"revisit":false,"lat":37.481185,"lng":127.013771,"mapUrl":"https://m.place.naver.com/place/11678686/home"},{"id":"seed8","name":"청담골","kind":"domestic","area":"서울","locality":"강남구 청담동","category":"한식·국밥","menu":"한식 반상·가정식·생선구이","memo":"서울 강남구 선릉로148길 48 미준빌딩 1층","phone":"02-543-1252","visited":true,"revisit":true,"lat":37.522855,"lng":127.04341,"mapUrl":"https://m.place.naver.com/place/11477316/home"},{"id":"seed9","name":"신사고집","kind":"domestic","area":"서울","locality":"서초구 잠원동","category":"고기·구이","menu":"삼겹살·오겹살·목살·항정살","memo":"서울 서초구 나루터로 70 1층 101호 (신사역 인근 · 평일 16~23시 / 주말 12~22시)","phone":"02-3443-8292","visited":false,"revisit":false,"lat":37.515303,"lng":127.01767,"mapUrl":"https://naver.me/FhAdyF2n"},{"id":"seed10","name":"24시 청미돌판삼겹살","kind":"domestic","area":"서울","locality":"서초구 잠원동","category":"고기·구이","menu":"생삼겹살·냉삼겹살·대구 생막창","memo":"서울 서초구 신반포로47길 22 102호 (24시간 영업 · 콜키지 프리 · 무료주차)","phone":"0507-1497-1529","visited":false,"revisit":false,"lat":37.511792,"lng":127.019477,"mapUrl":"https://m.place.naver.com/restaurant/1740276883/home"},{"id":"seed11","name":"청기와타운 신사역점","kind":"domestic","area":"서울","locality":"강남구 논현동","category":"고기·구이","menu":"마늘왕갈비·수원왕갈비·LA갈비·생안창살","memo":"서울 강남구 강남대로 598 보림빌딩 1층·지하1층 (신사역 3번 출구 · 룸/발렛 가능)","phone":"02-542-8111","visited":true,"revisit":true,"lat":37.515187,"lng":127.020364,"mapUrl":"https://m.place.naver.com/restaurant/1299449726/home"},{"id":"seed12","name":"방이샤브샤브칼국수 본점","kind":"domestic","area":"서울","locality":"송파구 방이동","category":"면·분식","menu":"샤브샤브·칼국수","memo":"서울 송파구 양재대로71길 2-27 1층 101호 (방이역 4번 출구 · 11시 오픈, 브레이크타임 없음, 발렛/주차 가능)","phone":"02-423-3450","visited":true,"revisit":true,"lat":37.511317,"lng":127.12703,"mapUrl":"https://m.place.naver.com/restaurant/13156542/home"},{"id":"seed13","name":"대성정육식당 잠실새내역본점","kind":"domestic","area":"서울","locality":"송파구 잠실동","category":"고기·구이","menu":"한우 등심·안창살·꽃치마살·육사시미","memo":"서울 송파구 석촌호수로12길 1-6 (잠실새내역 3번 출구 · 11시 오픈, 라스트오더 21:40, 예약/주차 가능)","phone":"02-412-2292","visited":false,"revisit":false,"lat":37.508854,"lng":127.08611,"mapUrl":"https://m.place.naver.com/restaurant/13468495/home"},{"id":"seed14","name":"부농정육식당","kind":"domestic","area":"서울","locality":"송파구 삼전동","category":"고기·구이","menu":"한우 특수부위 모둠·차돌박이·육사시미","memo":"서울 송파구 백제고분로28길 29 1층 (삼전역 3번 출구 · 12시 오픈, 일요일 휴무, 예약/주차 가능)","phone":"0507-1347-3316","visited":false,"revisit":false,"lat":37.500382,"lng":127.091386,"mapUrl":"https://m.place.naver.com/restaurant/37532299/home"},{"id":"seed15","name":"원광잠실본점","kind":"domestic","area":"서울","locality":"송파구 삼전동","category":"고기·구이","menu":"한우 꽃등심·갈비살·육회·콩나물무밥","memo":"서울 송파구 삼전로8길 9 (삼전역 2번 출구 · 11:30 오픈, 예약/주차 가능)","phone":"02-416-1518","visited":true,"revisit":true,"lat":37.505156,"lng":127.090057,"mapUrl":"https://m.place.naver.com/restaurant/11668610/home"},{"id":"seed16","name":"장독대","kind":"domestic","area":"서울","locality":"강남구 대치동","category":"한식·국밥","menu":"김치찌개·직화돼지불백·한우모듬","memo":"서울 강남구 영동대로 221 서림상가 뒷편 1층 1호 (학여울역 1번 출구 · 11시 오픈, 주차 가능)","phone":"02-552-0270","visited":false,"revisit":false,"lat":37.498657,"lng":127.068117,"mapUrl":"https://m.place.naver.com/restaurant/1501035825/home"},{"id":"seed17","name":"우천식육식당 청담본점","kind":"domestic","area":"서울","locality":"강남구 청담동","category":"고기·구이","menu":"한우 등심·안창살·특수부위","memo":"서울 강남구 도산대로94길 20 (청담역 13번 출구 · 12시 오픈, 캐치테이블 예약/발렛 가능)","phone":"0507-1468-1016","visited":false,"revisit":false,"lat":37.523815,"lng":127.051618,"mapUrl":"https://m.place.naver.com/restaurant/1011089265/home"},{"id":"seed18","name":"나촌골 숯불갈비","kind":"domestic","area":"서울","locality":"송파구 송파동","category":"고기·구이","menu":"돼지갈비·LA갈비·갈비살·들기름 메밀국수","memo":"서울 송파구 가락로16길 2-7 1층 101호 (송파역 4번 출구 · 15시 오픈)","phone":"0507-1333-4852","visited":false,"revisit":false,"lat":37.500841,"lng":127.108149,"mapUrl":"https://m.place.naver.com/restaurant/1617544953/home"},{"id":"seed19","name":"돌산등대집","kind":"domestic","area":"서울","locality":"강남구 대치동","category":"한식·국밥","menu":"갓김치등갈비찜·김치찌개·불쭈꾸미","memo":"서울 강남구 테헤란로70길 16 1층 (선릉역 1번 출구 · 11시 오픈, 매장 앞 2대 주차/인근 유료주차)","phone":"02-558-1116","visited":false,"revisit":false,"lat":37.504188,"lng":127.053469,"mapUrl":"https://m.place.naver.com/restaurant/1964934333/home"},{"id":"seed20","name":"떡도리탕 강남본점","kind":"domestic","area":"서울","locality":"강남구 역삼동","category":"한식·국밥","menu":"떡도리탕·볶음밥","memo":"서울 강남구 테헤란로1길 28-9 1층 (풍자 또간집 1등 · 11:30 오픈, 브레이크타임 15:30~17:00)","phone":"","visited":false,"revisit":false,"lat":37.5005,"lng":127.028078,"mapUrl":"https://m.place.naver.com/restaurant/34461836/home"},{"id":"seed21","name":"도담게장","kind":"domestic","area":"서울","locality":"강남구 청담동","category":"한식·국밥","menu":"황태육수 간장게장·배숙성 양념게장·꽃게탕","memo":"서울 강남구 도산대로57길 7 지하 1층 (압구정로데오역 4번 출구 · 화~토 11:30~22:00, 일·월 휴무, 콜키지 프리/발렛 가능)","phone":"0507-1314-2690","visited":false,"revisit":false,"lat":37.524104,"lng":127.041103,"mapUrl":"https://m.place.naver.com/restaurant/2063397858/home"},{"id":"seed22","name":"게방식당","kind":"domestic","area":"서울","locality":"강남구 논현동","category":"한식·국밥","menu":"간장게장 정식·양념게장 정식","memo":"서울 강남구 선릉로131길 17 1층 (미쉐린 9년 연속 · 11:30~21:00, 브레이크타임 15:00~17:30, 예약/주차 가능)","phone":"070-4348-1107","visited":true,"revisit":true,"lat":37.517295,"lng":127.039441,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EA%B2%8C%EB%B0%A9%EC%8B%9D%EB%8B%B9%20%EC%84%A0%EB%A6%89%EB%A1%9C131%EA%B8%B8%2017"},{"id":"seed23","name":"피양콩할마니 본점","kind":"domestic","area":"서울","locality":"강남구 대치동","category":"한식·국밥","menu":"콩비지·콩국수·비지전골·피양만두","memo":"서울 강남구 삼성로81길 30 (미쉐린 7년 연속 · 11:30~22:00, 발렛 가능)","phone":"02-508-0476","visited":false,"revisit":false,"lat":37.504129,"lng":127.055237,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%ED%94%BC%EC%96%91%EC%BD%A9%ED%95%A0%EB%A7%88%EB%8B%88%20%EC%82%BC%EC%84%B1%EB%A1%9C81%EA%B8%B8%2030"},{"id":"seed24","name":"땅코참숯구이 강남역직영점","kind":"domestic","area":"서울","locality":"강남구 역삼동","category":"고기·구이","menu":"생목살·삼겹살·비지찌개","memo":"서울 강남구 강남대로78길 25 (평일 15:30~23:30 / 주말 14:30~23:00, 캐치테이블 예약 가능)","phone":"02-557-2990","visited":false,"revisit":false,"lat":37.495398,"lng":127.031335,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EB%95%85%EC%BD%94%EC%B0%B8%EC%88%AF%EA%B5%AC%EC%9D%B4%20%EA%B0%95%EB%82%A8%EC%97%AD%EC%A7%81%EC%98%81%EC%A0%90%20%EA%B0%95%EB%82%A8%EB%8C%80%EB%A1%9C78%EA%B8%B8%2025"},{"id":"seed25","name":"대우부대찌개","kind":"domestic","area":"서울","locality":"강남구 역삼동","category":"한식·국밥","menu":"등심부대찌개·부대찌개·등심구이","memo":"서울 강남구 테헤란로25길 34 (역삼역 6번 출구 · 브레이크타임 15~17시, 토요일 휴무)","phone":"02-552-1663","visited":false,"revisit":false,"lat":37.502725,"lng":127.035149,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EB%8C%80%EC%9A%B0%EB%B6%80%EB%8C%80%EC%B0%8C%EA%B0%9C%20%ED%85%8C%ED%97%A4%EB%9E%80%EB%A1%9C25%EA%B8%B8%2034"},{"id":"seed26","name":"옥골한우정육식당","kind":"domestic","area":"인천","locality":"연수구 옥련동","category":"고기·구이","menu":"한우 살치살·등심·차돌박이·육회","memo":"인천 연수구 비류대로 216 (송도역 1번 출구 · 12시 오픈, 주차 지원)","phone":"0507-1455-2077","visited":false,"revisit":false,"lat":37.427239,"lng":126.658759,"mapUrl":"https://m.place.naver.com/restaurant/21484098/home"},{"id":"seed27","name":"소원이네 조개불고기&조개전골","kind":"domestic","area":"서울","locality":"강동구 암사동","category":"한식·국밥","menu":"조개불고기·조개전골·숙회·새우튀김","memo":"서울 강동구 암사1가길 11 1층 (암사역 1번 출구 · 14시 오픈)","phone":"0507-1325-6885","visited":false,"revisit":false,"lat":37.551933,"lng":127.130279,"mapUrl":"https://m.place.naver.com/restaurant/1601367217/home"},{"id":"seed28","name":"록갈비 선릉점","kind":"domestic","area":"서울","locality":"강남구 삼성동","category":"고기·구이","menu":"쪽갈비·주먹밥·계란찜","memo":"서울 강남구 테헤란로63길 9 1층 101호 (선릉역 10번 출구 · 16시 오픈, 주차 가능)","phone":"02-555-5732","visited":true,"revisit":true,"lat":37.505755,"lng":127.050043,"mapUrl":"https://m.place.naver.com/restaurant/1951448669/home"},{"id":"seed29","name":"명가원","kind":"domestic","area":"경기","locality":"광명시 노온사동","category":"한식·국밥","menu":"한정식·갈비찜·불고기·삼합","memo":"경기 광명시 원노온사로 82 (11:30 오픈 · 주차/단체 이용 가능)","phone":"02-3666-7755","visited":true,"revisit":true,"lat":37.452945,"lng":126.851753,"mapUrl":"https://m.place.naver.com/restaurant/35978146/home"},{"id":"seed30","name":"한암동 여의도 본점","kind":"domestic","area":"서울","locality":"영등포구 여의도동","category":"한식·국밥","menu":"어복쟁반·육회비빔밥·솥밥·도가니탕","memo":"서울 영등포구 국제금융로2길 32 4층 401호 (여의도파이낸스타워 · 여의도역 3번 출구, 11:30 오픈, 주차 지원)","phone":"0507-1360-8324","visited":false,"revisit":false,"lat":37.523818,"lng":126.92418,"mapUrl":"https://m.place.naver.com/restaurant/1156649209/home"},{"id":"seed31","name":"동명닭집 논현직영점","kind":"domestic","area":"서울","locality":"강남구 논현동","category":"한식·국밥","menu":"닭매운탕·찜닭·치킨·초계국수","memo":"서울 강남구 강남대로116길 8 1층·2층 (신논현역 3번 출구 · 11시 오픈)","phone":"0507-1470-0382","visited":true,"revisit":false,"lat":37.506083,"lng":127.024707,"mapUrl":"https://m.place.naver.com/restaurant/1170792433/home"},{"id":"seed32","name":"순정갈비 선릉직영점","kind":"domestic","area":"서울","locality":"강남구 대치동","category":"고기·구이","menu":"돼지갈비·가브리살·두루치기·냉면","memo":"서울 강남구 선릉로90길 56 1층 104·105호 (선릉역 1번 출구 · 12시 오픈, 식사 고객 1시간 무료주차)","phone":"0507-1492-0587","visited":false,"revisit":false,"lat":37.505126,"lng":127.053649,"mapUrl":"https://m.place.naver.com/restaurant/2006551745/home"},{"id":"seed33","name":"육성급 삼성본점","kind":"domestic","area":"서울","locality":"강남구 삼성동","category":"고기·구이","menu":"숙성벽돌고기·항정살·특수부위·김치찜","memo":"서울 강남구 테헤란로79길 25 1층 (삼성중앙역 6번 출구 · 12시 오픈, 일요일 휴무, 전용주차장)","phone":"0507-1307-2628","visited":false,"revisit":false,"lat":37.508356,"lng":127.05472,"mapUrl":"https://m.place.naver.com/restaurant/1275553707/home"},{"id":"seed34","name":"국보가든 삼성본점","kind":"domestic","area":"서울","locality":"강남구 삼성동","category":"고기·구이","menu":"양념갈비·안창살·육회비빔밥·냉면","memo":"서울 강남구 삼성로 608 1층·2층 (삼성중앙역 3번 출구 · 11:30 오픈, 주차/발렛 가능)","phone":"02-3445-0405","visited":false,"revisit":false,"lat":37.513872,"lng":127.053257,"mapUrl":"https://m.place.naver.com/restaurant/2082878069/home"},{"id":"seed35","name":"다이닝갈비 삼성본점","kind":"domestic","area":"서울","locality":"강남구 삼성동","category":"고기·구이","menu":"돼지갈비·삼겹살·갈비리조또·파스타","memo":"서울 강남구 테헤란로81길 62-4 (삼성중앙역 5번 출구 · 16시 오픈, 예약/단체 이용 가능)","phone":"0507-1305-0095","visited":false,"revisit":false,"lat":37.51058,"lng":127.055943,"mapUrl":"https://m.place.naver.com/restaurant/1402276053/home"},{"id":"seed36","name":"명우돈가","kind":"domestic","area":"서울","locality":"강남구 삼성동","category":"고기·구이","menu":"한우 살치살·육회·항정살·오겹살","memo":"서울 강남구 삼성로96길 6 1층 (삼성중앙역·삼성역 도보 8분 · 11시 오픈, 콜키지 프리/주차 가능)","phone":"0507-1430-3394","visited":false,"revisit":false,"lat":37.508396,"lng":127.056681,"mapUrl":"https://m.place.naver.com/restaurant/37632921/home"},{"id":"seed37","name":"우와해 선릉본점","kind":"domestic","area":"서울","locality":"강남구 삼성동","category":"고기·구이","menu":"한우 살치살·안심·토시살·육회비빔밥","memo":"서울 강남구 테헤란로69길 8 1층 (선릉역 10번 출구 · 24시간 연중무휴, 발렛/주차 가능)","phone":"0507-1367-1692","visited":false,"revisit":false,"lat":37.506445,"lng":127.052861,"mapUrl":"https://m.place.naver.com/restaurant/1568843699/home"},{"id":"seed38","name":"우도옥 삼성본점","kind":"domestic","area":"서울","locality":"강남구 삼성동","category":"고기·구이","menu":"한우 살치살·곰탕·육회비빔밥·냉면","memo":"서울 강남구 봉은사로82길 29 (삼성중앙역 5번 출구 · 11:30 오픈, 입장 마감 20:50, 캐치테이블/주차 가능)","phone":"02-555-1206","visited":false,"revisit":false,"lat":37.511341,"lng":127.055525,"mapUrl":"https://m.place.naver.com/restaurant/1796542659/home"},{"id":"seed39","name":"까사생갈비","kind":"domestic","area":"서울","locality":"강남구 역삼동","category":"고기·구이","menu":"돼지 생갈비·숙성 삼겹살·꽃갈비·감바스","memo":"서울 강남구 봉은사로2길 23 2층 (신논현역 4번 출구 · 12시 오픈, 발렛 2시간 5천원)","phone":"0507-1384-5705","visited":false,"revisit":false,"lat":37.503137,"lng":127.026183,"mapUrl":"https://m.place.naver.com/restaurant/593588180/home"},{"id":"seed40","name":"화설 강남직영점","kind":"domestic","area":"서울","locality":"서초구 서초동","category":"고기·구이","menu":"한우 등심·갈비살·목살·육회비빔밥","memo":"서울 서초구 서초대로73길 38 1층 (강남역 10번·신논현역 7번 출구 · 11:30 오픈, 캐치테이블/주차 가능)","phone":"0507-1393-1254","visited":false,"revisit":false,"lat":37.500681,"lng":127.024567,"mapUrl":"https://m.place.naver.com/restaurant/1722443845/home"},{"id":"seed41","name":"산초","kind":"domestic","area":"서울","locality":"강남구 논현동","category":"한식·국밥","menu":"게장·간재미무침·게국지·전복비빔밥","memo":"서울 강남구 도산대로46길 11 1층 102호 (강남구청역·학동역 도보 8분 · 11:30 오픈, 발렛/주차 가능)","phone":"0507-1371-7778","visited":false,"revisit":false,"lat":37.521312,"lng":127.036684,"mapUrl":"https://m.place.naver.com/restaurant/2038569572/home"},{"id":"seed42","name":"화산샤브칼국수 대전은행점","kind":"domestic","area":"대전","locality":"중구 대흥동","category":"면·분식","menu":"화산샤브·미나리샤브·대창샤브·왕미나리전","memo":"대전 중구 대흥로165번길 43 1층 (평일 11:30~22:00 / 주말 11:00~22:00 · 캐치테이블 웨이팅/주차 가능)","phone":"0507-1475-1107","visited":false,"revisit":false,"lat":36.326805,"lng":127.428933,"mapUrl":"https://m.place.naver.com/restaurant/1675237987/home"},{"id":"seed43","name":"청담백송","kind":"domestic","area":"서울","locality":"강남구 청담동","category":"고기·구이","menu":"한우 안창살·살치살·육회·육개장","memo":"서울 강남구 도산대로100길 13 1·2층 (블루리본 · 11:15 오픈, 발렛/주차 가능)","phone":"0507-1357-9303","visited":false,"revisit":false,"lat":37.523905,"lng":127.052012,"mapUrl":"https://m.place.naver.com/restaurant/1041740236/home"},{"id":"seed44","name":"언노운다이너","kind":"domestic","area":"서울","locality":"강남구 도곡동","category":"양식","menu":"스테이크·해산물파스타·오일파스타·디너코스","memo":"서울 강남구 논현로28길 42 2층 (매봉역 4번 출구 · 블루리본, 11:30 오픈, 캐치테이블/발렛 가능)","phone":"0507-1485-6674","visited":false,"revisit":false,"lat":37.484186,"lng":127.045486,"mapUrl":"https://m.place.naver.com/restaurant/31564605/home"},{"id":"seed45","name":"팔화당 문정본점","kind":"domestic","area":"서울","locality":"송파구 문정동","category":"고기·구이","menu":"가브리살·목살·특수부위·냉면","memo":"서울 송파구 송파대로 201 테라타워2차 A동 121~124호 (문정역 4번 출구 · 블루리본, 11시 오픈, 주차 가능)","phone":"0507-1350-8566","visited":false,"revisit":false,"lat":37.487473,"lng":127.11929,"mapUrl":"https://m.place.naver.com/restaurant/1172136030/home"},{"id":"seed46","name":"경복 냉삼 선정릉역본점","kind":"domestic","area":"서울","locality":"강남구 역삼동","category":"고기·구이","menu":"미나리냉동삼겹살·삼겹살·차돌박이·찌개","memo":"서울 강남구 언주로108길 12 1층 102호 (선정릉역 4번 출구 · 블루리본, 16:30 오픈, 발렛/주차 가능)","phone":"02-555-1093","visited":false,"revisit":false,"lat":37.508321,"lng":127.040511,"mapUrl":"https://m.place.naver.com/restaurant/1034438046/home"},{"id":"seed47","name":"고메정식당 교대본점","kind":"domestic","area":"서울","locality":"서초구 서초동","category":"고기·구이","menu":"숙성 목살·쌈밥·육회·육개장","memo":"서울 서초구 서초중앙로22길 42 동진빌딩 1층 (교대역 1번 출구 · 블루리본, 11:30~새벽 3시, 점심 제외 6대 주차)","phone":"0507-1352-9775","visited":false,"revisit":false,"lat":37.493229,"lng":127.016365,"mapUrl":"https://m.place.naver.com/restaurant/1593583520/home"},{"id":"seed48","name":"한미옥","kind":"domestic","area":"서울","locality":"강남구 청담동","category":"고기·구이","menu":"차돌박이구절판·한우채끝등심·갈비찜·된장술밥","memo":"서울 강남구 선릉로 822 지하 1층 (압구정로데오역 4번 출구 · 12시 오픈, 발렛/주차 가능)","phone":"02-545-4622","visited":true,"revisit":true,"lat":37.525269,"lng":127.040113,"mapUrl":"https://m.place.naver.com/restaurant/1034494104/home"},{"id":"seed49","name":"우찬","kind":"domestic","area":"서울","locality":"강남구 논현동","category":"고기·구이","menu":"한우 등심·차돌박이구절판·꼬리찜·전복 막국수","memo":"서울 강남구 도산대로6길 5 지하1층 (신사역 1번 출구 83m · 11:30 오픈, 캐치테이블/주차·반려동물 동반 가능)","phone":"02-518-9969","visited":false,"revisit":false,"lat":37.516281,"lng":127.021526,"mapUrl":"https://m.place.naver.com/restaurant/1159616641/home"},{"id":"seed50","name":"미담 휴","kind":"domestic","area":"경기","locality":"성남시 분당구 정자동","category":"고기·구이","menu":"바비큐·우대갈비·등심·스테이크","memo":"경기 성남시 분당구 성남대로331번길 9-12 우경빌딩 2층 (정자역 3번 출구 · 12시 오픈, 유료 발렛 5천원/주차)","phone":"0507-1471-0568","visited":false,"revisit":false,"lat":37.36469,"lng":127.10676,"mapUrl":"https://m.place.naver.com/restaurant/1355937852/home"},{"id":"seed51","name":"무쇠김치삼겹 선릉점","kind":"domestic","area":"서울","locality":"강남구 대치동","category":"고기·구이","menu":"김치삼겹살·전·찌개·김치말이국수","memo":"서울 강남구 선릉로82길 47 1층 (선릉역 1번 출구 506m · 11시 오픈)","phone":"0507-1398-9295","visited":false,"revisit":false,"lat":37.503659,"lng":127.053863,"mapUrl":"https://m.place.naver.com/restaurant/2013135197/home"},{"id":"seed52","name":"마초갈비 선릉점","kind":"domestic","area":"서울","locality":"강남구 역삼동","category":"고기·구이","menu":"양념갈비·생갈비·생삼겹·냉면","memo":"서울 강남구 선릉로93길 11 1층 (선릉역 7번 출구 174m · 평일 24시간 / 주말 22시 마감, 반려동물 동반 가능)","phone":"02-567-0903","visited":false,"revisit":false,"lat":37.505455,"lng":127.047456,"mapUrl":"https://m.place.naver.com/restaurant/1355523450/home"},{"id":"seed53","name":"강남쪽갈비 논현역점","kind":"domestic","area":"서울","locality":"서초구 잠원동","category":"고기·구이","menu":"소금쪽갈비·양념쪽갈비·매운쪽갈비·돼지껍데기","memo":"서울 서초구 신반포로47길 18-3 1층 (논현역 도보 3분 · 평일·토 14:10~02:00 / 일 15:10~24:00, 콜키지 프리)","phone":"0507-1386-0089","visited":true,"revisit":true,"lat":37.511566,"lng":127.019456,"mapUrl":"https://m.place.naver.com/restaurant/1393967598/home"},{"id":"seed54","name":"자가제면 가평돌짜장","kind":"domestic","area":"경기","locality":"가평군 설악면","category":"중식","menu":"돌판한우짜장·돌판해물짬뽕·꿔바로우·탕수육","memo":"경기 가평군 설악면 한서로 101-7 (설악IC 인근 · 11시 오픈, 주차 가능)","phone":"031-585-7445","visited":true,"revisit":true,"lat":37.673238,"lng":127.503451,"mapUrl":"https://m.place.naver.com/restaurant/1872241504/home"},{"id":"seed55","name":"모닭 숯불닭갈비 가평설악본점","kind":"domestic","area":"경기","locality":"가평군 설악면","category":"고기·구이","menu":"숯불닭갈비·비빔막국수·동치미막국수","memo":"경기 가평군 설악면 한양부로 105 1층 (설악IC 3분 · 11시 오픈, 주차 가능)","phone":"0507-1432-2592","visited":false,"revisit":false,"lat":37.675663,"lng":127.500251,"mapUrl":"https://m.place.naver.com/restaurant/1924067964/home"},{"id":"seed56","name":"자잠157","kind":"domestic","area":"경기","locality":"가평군 설악면","category":"카페·디저트","menu":"소금빵·닭갈비소금빵·명란마요소금빵·아메리카노","memo":"경기 가평군 설악면 자잠로 157 (설악IC 3분 · 북한강뷰 베이커리카페, 09:30~20:00, 주차 가능)","phone":"0507-1438-1506","visited":false,"revisit":false,"lat":37.690146,"lng":127.490906,"mapUrl":"https://m.place.naver.com/restaurant/1179815516/home"},{"id":"seed57","name":"박가네고등어 가평설악점","kind":"domestic","area":"경기","locality":"가평군 설악면","category":"한식·국밥","menu":"고등어구이·제육볶음·쭈꾸미","memo":"경기 가평군 설악면 유명로 1676 (11시 오픈, 주차 가능)","phone":"0507-1377-7200","visited":true,"revisit":false,"lat":37.67831,"lng":127.484564,"mapUrl":"https://m.place.naver.com/restaurant/2081894973/home"},{"id":"seed58","name":"박승광해물손칼국수 가평설악점","kind":"domestic","area":"경기","locality":"가평군 설악면","category":"면·분식","menu":"해물손칼국수·보쌈·전·만두","memo":"경기 가평군 설악면 유명로 1715 주 1동 1층 (설악IC 3분 · 11시 오픈, 넓은 주차장)","phone":"0507-1337-7497","visited":false,"revisit":false,"lat":37.676866,"lng":127.480559,"mapUrl":"https://m.place.naver.com/restaurant/1456781197/home"},{"id":"seed59","name":"홍천원조화로구이 비발디파크점","kind":"domestic","area":"강원","locality":"홍천군 서면","category":"고기·구이","menu":"화로구이·등심·더덕구이·막국수","memo":"강원 홍천군 서면 한서로 2167 1층 (비발디파크 입구 800m 전 · 11:30 오픈, 주차 가능)","phone":"033-432-8592","visited":false,"revisit":false,"lat":37.614907,"lng":127.67404,"mapUrl":"https://m.place.naver.com/restaurant/11875851/home"},{"id":"seed60","name":"단월 보배갈비게장","kind":"domestic","area":"경기","locality":"양평군 단월면","category":"한식·국밥","menu":"갈비·게장","memo":"경기 양평군 단월면 단월로 758 1층 (명성터널 지나 100m · 라스트오더 20:30, 주차 가능)","phone":"0507-1413-9818","visited":false,"revisit":false,"lat":37.59903,"lng":127.68245,"mapUrl":"https://m.place.naver.com/restaurant/2054425217/home"},{"id":"seed61","name":"산촌생등심","kind":"domestic","area":"강원","locality":"양양군 강현면","category":"고기·구이","menu":"한우생등심구이·돌판즉석된장찌개","memo":"강원 양양군 강현면 안골로 54 1층 (착한가격업소 · 11시 오픈, 주차 가능)","phone":"033-673-6408","visited":true,"revisit":true,"lat":38.119361,"lng":128.621491,"mapUrl":"https://m.place.naver.com/restaurant/15082203/home"},{"id":"seed62","name":"놀자대게 본점","kind":"domestic","area":"강원","locality":"양양군 손양면","category":"해산물·회","menu":"대게세트·비빔물회·오징어순대","memo":"강원 양양군 손양면 선사유적로 650 1층 (쏠비치 인근 · 12:00~22:00, 픽드랍/예약 가능)","phone":"0507-1405-2670","visited":true,"revisit":true,"lat":38.08477,"lng":128.665466,"mapUrl":"https://m.place.naver.com/restaurant/1975413313/home"},{"id":"seed63","name":"정원 장작구이","kind":"domestic","area":"강원","locality":"양양군 손양면","category":"고기·구이","menu":"장작구이 삼겹살·새우구이·볶음밥·찌개","memo":"강원 양양군 손양면 선사유적로 294 1층 (동호해변 초입·쏠비치 차량 3분 · 주차/반려동물 동반 가능)","phone":"0507-1341-4174","visited":false,"revisit":false,"lat":38.057303,"lng":128.682019,"mapUrl":"https://m.place.naver.com/restaurant/2085378099/home"},{"id":"seed64","name":"화로애","kind":"domestic","area":"강원","locality":"양양군 양양읍","category":"고기·구이","menu":"한우 갈비살·살치살·돼지갈비·김치말이국수","memo":"강원 양양군 양양읍 양양로 86 2~4층 (양양군의회 맞은편 무료주차 · 12시 오픈, 전화 예약)","phone":"0507-1353-8599","visited":false,"revisit":false,"lat":38.074532,"lng":128.619867,"mapUrl":"https://m.place.naver.com/restaurant/1001306824/home"},{"id":"seed65","name":"동해면가 양양본점","kind":"domestic","area":"강원","locality":"양양군 양양읍","category":"면·분식","menu":"칼국수·나물밥·전·순대·국밥","memo":"강원 양양군 양양읍 동해대로 3029 1층 (라스트오더 20:10 · 재료 소진 시 마감, 주차 15대/반려동물 동반 가능)","phone":"0507-1320-9873","visited":true,"revisit":true,"lat":38.113179,"lng":128.631104,"mapUrl":"https://m.place.naver.com/restaurant/2038043580/home"},{"id":"seed66","name":"여여정","kind":"domestic","area":"강원","locality":"양양군 서면","category":"고기·구이","menu":"양념갈비·항정살·솥밥·찌개·냉면","memo":"강원 양양군 서면 쌍솔배기길 49 (양양IC 10분 · 11:30 오픈, 무료 전용주차장)","phone":"0507-1347-6922","visited":false,"revisit":false,"lat":38.062547,"lng":128.578142,"mapUrl":"https://m.place.naver.com/restaurant/1606693288/home"},{"id":"seed67","name":"양양칼제비 양양본점","kind":"domestic","area":"강원","locality":"양양군 강현면","category":"면·분식","menu":"칼제비·해물파전·감자채전·오징어비빔칼국수","memo":"강원 양양군 강현면 해맞이길 40-1 2층 (낙산해수욕장 오션뷰 · 연중무휴·라스트오더 21:00, 반려동물 동반 가능)","phone":"0507-1373-1855","visited":false,"revisit":false,"lat":38.117972,"lng":128.632344,"mapUrl":"https://m.place.naver.com/restaurant/2019023346/home"},{"id":"seed68","name":"광주빛고을식당","kind":"domestic","area":"강원","locality":"양양군 강현면","category":"한식·국밥","menu":"오징어볶음·대구탕·생선구이·고등어조림","memo":"강원 양양군 강현면 낙산사로 47 1층 (낙산비치호텔 밑 · 20:00 마감, 해변 무료주차)","phone":"0507-1421-3039","visited":false,"revisit":false,"lat":38.121027,"lng":128.629733,"mapUrl":"https://m.place.naver.com/restaurant/1845418201/home"},{"id":"seed69","name":"전주식당","kind":"domestic","area":"강원","locality":"양양군 강현면","category":"한식·국밥","menu":"해물뚝배기·오징어볶음·생선조림·해장국","memo":"강원 양양군 강현면 낙산사로 39-1 (낙산사·낙산해수욕장 도보 1분 · 주차 가능)","phone":"033-672-8535","visited":false,"revisit":false,"lat":38.12105,"lng":128.630001,"mapUrl":"https://m.place.naver.com/restaurant/15082918/home"},{"id":"seed70","name":"카페 달파도","kind":"domestic","area":"강원","locality":"양양군 손양면","category":"카페·디저트","menu":"카페모카·브런치·무스케이크","memo":"강원 양양군 손양면 선사유적로 327 1층 (동호해변 오션뷰 · 17:00 마감, 주차/반려동물 동반 가능)","phone":"0507-1422-5029","visited":false,"revisit":false,"lat":38.059406,"lng":128.681308,"mapUrl":"https://m.place.naver.com/restaurant/1607833031/home"},{"id":"seed71","name":"새먼로우드100","kind":"domestic","area":"강원","locality":"양양군 손양면","category":"카페·디저트","menu":"카페라떼·주스·스무디","memo":"강원 양양군 손양면 연어길 135-46 2층 (남대천·동해뷰 · 라스트오더 21:15, 주차/반려동물 동반 가능)","phone":"0507-1356-4966","visited":false,"revisit":false,"lat":38.096195,"lng":128.644023,"mapUrl":"https://m.place.naver.com/restaurant/2002247676/home"},{"id":"seed72","name":"오운정갈비","kind":"domestic","area":"강원","locality":"양양군 손양면","category":"고기·구이","menu":"돼지갈비·소갈비·LA갈비·전복구이","memo":"강원 양양군 손양면 송평길 176 (쏠비치 차량 3분 · 11:30 오픈, 전용주차장/반려동물 동반 가능)","phone":"0507-1490-0528","visited":false,"revisit":false,"lat":38.100502,"lng":128.647113,"mapUrl":"https://m.place.naver.com/restaurant/2086109224/home"},{"id":"seed73","name":"게장게장게장","kind":"domestic","area":"서울","locality":"강서구 마곡동","category":"해산물·회","menu":"간장게장","memo":"서울 강서구 공항대로 269-15 (마곡동) · 블루리본 선정 간장게장","phone":"","visited":false,"revisit":false,"lat":37.559605,"lng":126.837236,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EA%B2%8C%EC%9E%A5%EA%B2%8C%EC%9E%A5%EA%B2%8C%EC%9E%A5%20%EA%B0%95%EC%84%9C%EA%B5%AC%20%EB%A7%88%EA%B3%A1%EB%8F%99"},{"id":"seed74","name":"꽃지","kind":"domestic","area":"서울","locality":"강남구 삼성동","category":"해산물·회","menu":"간장게장","memo":"서울 강남구 봉은사로 610 (삼성동) · 블루리본 선정 간장게장","phone":"","visited":false,"revisit":false,"lat":37.514208,"lng":127.061623,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EA%BD%83%EC%A7%80%20%EA%B0%95%EB%82%A8%EA%B5%AC%20%EC%82%BC%EC%84%B1%EB%8F%99"},{"id":"seed75","name":"밥강도","kind":"domestic","area":"서울","locality":"서초구 잠원동","category":"해산물·회","menu":"간장게장","memo":"서울 서초구 나루터로15길 14 (잠원동) · 블루리본 선정 간장게장","phone":"","visited":false,"revisit":false,"lat":37.516393,"lng":127.018289,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EB%B0%A5%EA%B0%95%EB%8F%84%20%EC%84%9C%EC%B4%88%EA%B5%AC%20%EC%9E%A0%EC%9B%90%EB%8F%99"},{"id":"seed76","name":"산지","kind":"domestic","area":"서울","locality":"중구 신당동","category":"해산물·회","menu":"간장게장","memo":"서울 중구 다산로 32 (신당동) · 블루리본 선정 간장게장","phone":"","visited":false,"revisit":false,"lat":37.547882,"lng":127.008626,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EC%82%B0%EC%A7%80%20%EC%A4%91%EA%B5%AC%20%EC%8B%A0%EB%8B%B9%EB%8F%99"},{"id":"seed77","name":"서백자간장게장","kind":"domestic","area":"서울","locality":"강남구 삼성동","category":"해산물·회","menu":"간장게장","memo":"서울 강남구 삼성로 542 (삼성동) · 블루리본 선정 간장게장","phone":"","visited":true,"revisit":true,"lat":37.510216,"lng":127.055255,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EC%84%9C%EB%B0%B1%EC%9E%90%EA%B0%84%EC%9E%A5%EA%B2%8C%EC%9E%A5%20%EA%B0%95%EB%82%A8%EA%B5%AC%20%EC%82%BC%EC%84%B1%EB%8F%99"},{"id":"seed78","name":"신가예촌","kind":"domestic","area":"서울","locality":"서초구 서초동","category":"해산물·회","menu":"간장게장","memo":"서울 서초구 서운로 11 (서초동) · 블루리본 선정 간장게장","phone":"","visited":false,"revisit":false,"lat":37.485079,"lng":127.029223,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EC%8B%A0%EA%B0%80%EC%98%88%EC%B4%8C%20%EC%84%9C%EC%B4%88%EA%B5%AC%20%EC%84%9C%EC%B4%88%EB%8F%99"},{"id":"seed79","name":"아현동간장게장","kind":"domestic","area":"서울","locality":"마포구 아현동","category":"해산물·회","menu":"간장게장","memo":"서울 마포구 굴레방로 13 (아현동) · 블루리본 선정 간장게장","phone":"","visited":false,"revisit":false,"lat":37.555175,"lng":126.955505,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EC%95%84%ED%98%84%EB%8F%99%EA%B0%84%EC%9E%A5%EA%B2%8C%EC%9E%A5%20%EB%A7%88%ED%8F%AC%EA%B5%AC%20%EC%95%84%ED%98%84%EB%8F%99"},{"id":"seed80","name":"장지녕간장게장","kind":"domestic","area":"서울","locality":"용산구 한남동","category":"해산물·회","menu":"간장게장","memo":"서울 용산구 독서당로 46 (한남동) · 블루리본 선정 간장게장","phone":"","visited":false,"revisit":false,"lat":37.53255,"lng":127.007209,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EC%9E%A5%EC%A7%80%EB%85%95%EA%B0%84%EC%9E%A5%EA%B2%8C%EC%9E%A5%20%EC%9A%A9%EC%82%B0%EA%B5%AC%20%ED%95%9C%EB%82%A8%EB%8F%99"},{"id":"seed81","name":"진미식당","kind":"domestic","area":"서울","locality":"마포구 공덕동","category":"해산물·회","menu":"간장게장","memo":"서울 마포구 마포대로 186-6 (공덕동) · 블루리본 선정 간장게장","phone":"","visited":false,"revisit":false,"lat":37.550563,"lng":126.955771,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EC%A7%84%EB%AF%B8%EC%8B%9D%EB%8B%B9%20%EB%A7%88%ED%8F%AC%EA%B5%AC%20%EA%B3%B5%EB%8D%95%EB%8F%99"},{"id":"seed82","name":"큰기와집","kind":"domestic","area":"서울","locality":"종로구 재동","category":"해산물·회","menu":"간장게장","memo":"서울 종로구 북촌로 22 (재동) · 블루리본 선정 간장게장","phone":"","visited":false,"revisit":false,"lat":37.578714,"lng":126.985492,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%ED%81%B0%EA%B8%B0%EC%99%80%EC%A7%91%20%EC%A2%85%EB%A1%9C%EA%B5%AC%20%EC%9E%AC%EB%8F%99"},{"id":"seed83","name":"프로간장게장","kind":"domestic","area":"서울","locality":"서초구 잠원동","category":"해산물·회","menu":"간장게장","memo":"서울 서초구 강남대로97길 7 (잠원동) · 블루리본 선정 간장게장","phone":"","visited":true,"revisit":true,"lat":37.514562,"lng":127.019172,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%ED%94%84%EB%A1%9C%EA%B0%84%EC%9E%A5%EA%B2%8C%EC%9E%A5%20%EC%84%9C%EC%B4%88%EA%B5%AC%20%EC%9E%A0%EC%9B%90%EB%8F%99"},{"id":"seed84","name":"사랑방손칼국시","kind":"domestic","area":"대전","locality":"유성구 봉명동","category":"면·분식","menu":"손칼국시·수제비·두부두루치기·파전","memo":"대전 유성구 계룡로 37-5 (노포 · 11:00~20:00)","phone":"042-823-2390","visited":false,"revisit":false,"lat":36.355824,"lng":127.335336,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EC%82%AC%EB%9E%91%EB%B0%A9%EC%86%90%EC%B9%BC%EA%B5%AD%EC%8B%9C%20%EB%8C%80%EC%A0%84%20%EC%9C%A0%EC%84%B1%EA%B5%AC"},{"id":"seed85","name":"홍천식당","kind":"domestic","area":"대전","locality":"유성구 봉명동","category":"한식·국밥","menu":"콩나물비빔밥·콩나물해장국·우거지해장국·두부두루치기","memo":"대전 유성구 계룡로74번길 8 (유성온천역 인근 · 24시간 연중무휴, 주차 가능)","phone":"042-822-3175","visited":false,"revisit":false,"lat":36.354158,"lng":127.338789,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%ED%99%8D%EC%B2%9C%EC%8B%9D%EB%8B%B9%20%EB%8C%80%EC%A0%84%20%EC%9C%A0%EC%84%B1%EA%B5%AC%20%EB%B4%89%EB%AA%85%EB%8F%99"},{"id":"seed86","name":"진원소우 대전봉명점","kind":"domestic","area":"대전","locality":"유성구 봉명동","category":"고기·구이","menu":"소고기 등심·갈비살·토시살·우대갈비","memo":"대전 유성구 문화원로 93 2층 (유성온천역 7번 출구 · 11:30 오픈, 최대 3시간 무료주차)","phone":"0507-1375-0120","visited":false,"revisit":false,"lat":36.35919,"lng":127.346138,"mapUrl":"https://m.place.naver.com/restaurant/1023340865/home"},{"id":"seed87","name":"장원갑칼국수 대전유성점","kind":"domestic","area":"대전","locality":"유성구 덕명동","category":"면·분식","menu":"칼국수·만두","memo":"대전 유성구 현충원로 288 1층 (현충원·유성IC 5분 · 오전 마감 15:00/오후 마감 20:00, 캐치테이블/30대 주차)","phone":"0507-1370-7243","visited":false,"revisit":false,"lat":36.36004,"lng":127.303406,"mapUrl":"https://m.place.naver.com/restaurant/2097366124/home"},{"id":"seed88","name":"진월당","kind":"domestic","area":"대전","locality":"유성구 봉명동","category":"면·분식","menu":"황태칼제비·칼국수·팥죽·콩국수","memo":"대전 유성구 봉명서로 27-4 1층 (11시 오픈, 주차 가능)","phone":"042-826-5711","visited":false,"revisit":false,"lat":36.344972,"lng":127.341527,"mapUrl":"https://m.place.naver.com/restaurant/33776516/home"},{"id":"seed89","name":"적덕식당","kind":"domestic","area":"대전","locality":"동구 가양동","category":"한식·국밥","menu":"두부오징어두루치기","memo":"대전 동구 우암로 220-3 (블루리본 · 11시 오픈, 주차 가능)","phone":"042-633-4293","visited":false,"revisit":false,"lat":36.341155,"lng":127.438876,"mapUrl":"https://m.place.naver.com/restaurant/11843043/home"},{"id":"seed90","name":"오씨칼국수 삼성본점","kind":"domestic","area":"대전","locality":"동구 삼성동","category":"면·분식","menu":"손칼국수·물총(동죽조개탕)·해물파전","memo":"대전 동구 옛신탄진로 13 (11:00~21:00 · 월요일 휴무, 평일 브레이크 15:00~15:30, 주차 가능)","phone":"","visited":false,"revisit":false,"lat":36.341973,"lng":127.42509,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EC%98%A4%EC%94%A8%EC%B9%BC%EA%B5%AD%EC%88%98%20%EB%8C%80%EC%A0%84%20%EB%8F%99%EA%B5%AC%20%EC%82%BC%EC%84%B1%EB%8F%99"},{"id":"seed91","name":"소나무집","kind":"domestic","area":"대전","locality":"중구 대흥동","category":"면·분식","menu":"오징어찌개·칼국수","memo":"대전 중구 대종로460번길 59 1층 (중앙로역 2번 출구 · 블루리본, 11:30 오픈)","phone":"042-256-1464","visited":false,"revisit":false,"lat":36.326953,"lng":127.430514,"mapUrl":"https://m.place.naver.com/restaurant/11729016/home"},{"id":"seed92","name":"화해당 여의도점","kind":"domestic","area":"서울","locality":"영등포구 여의도동","category":"해산물·회","menu":"간장게장·솥밥·우럭포찜","memo":"서울 영등포구 국회대로62길 15 광복회관 1층 3호 (미쉐린 빕구르망 · 11시 오픈, 주차 가능)","phone":"02-785-4422","visited":false,"revisit":false,"lat":37.527086,"lng":126.916814,"mapUrl":"https://m.place.naver.com/restaurant/35379094/home"},{"id":"seed93","name":"윤해운대갈비 신세계백화점 강남점","kind":"domestic","area":"서울","locality":"서초구 반포동","category":"고기·구이","menu":"양념갈비·생갈비","memo":"서울 서초구 신반포로 176 하우스오브 신세계 1층 (미쉐린 가이드 · 11시 오픈, 라스트오더 14:00/20:30, 캐치테이블/주차)","phone":"02-3479-6072","visited":true,"revisit":false,"lat":37.504022,"lng":127.004946,"mapUrl":"https://m.place.naver.com/restaurant/1096305901/home"},{"id":"seed94","name":"보성갈비 올림픽공원 본점","kind":"domestic","area":"서울","locality":"강동구 성내동","category":"고기·구이","menu":"돼지갈비·목살·LA갈비·갈비살·냉면","memo":"서울 강동구 양재대로89가길 14 1층 (둔촌동역 3번 출구 260m · 연중무휴 11시 오픈, 주차 가능)","phone":"02-486-3393","visited":false,"revisit":false,"lat":37.525972,"lng":127.134531,"mapUrl":"https://m.place.naver.com/restaurant/300580112/home"},{"id":"seed95","name":"송파감자국","kind":"domestic","area":"서울","locality":"송파구 석촌동","category":"한식·국밥","menu":"감자탕·볶음밥","memo":"서울 송파구 가락로 82 영신빌딩 1층 (20년 노포 · 13:00~22:00, 주말 18시 이전 방문 추천)","phone":"02-416-7350","visited":true,"revisit":false,"lat":37.500166,"lng":127.105233,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EC%86%A1%ED%8C%8C%EA%B0%90%EC%9E%90%EA%B5%AD%20%EC%84%9C%EC%9A%B8%20%EC%86%A1%ED%8C%8C%EA%B5%AC%20%EC%84%9D%EC%B4%8C%EB%8F%99"},{"id":"seed96","name":"대지식당모현 레이크사이드cc","kind":"domestic","area":"경기","locality":"용인시 처인구 모현읍","category":"고기·구이","menu":"항정살·목살·바비큐·된장술밥","memo":"경기 용인시 처인구 모현읍 포은대로1139번길 1 (레이크사이드CC 5분 · 11:20 오픈, 주차 가능)","phone":"0507-1365-7812","visited":false,"revisit":false,"lat":37.338051,"lng":127.168168,"mapUrl":"https://m.place.naver.com/restaurant/2016311667/home"},{"id":"seed97","name":"화우정","kind":"domestic","area":"경기","locality":"용인시 기흥구 동백동","category":"고기·구이","menu":"양념갈비·갈비살·등심·육회비빔밥","memo":"경기 용인시 기흥구 석성로521번길 23 1층 (용인동백 88CC 근방 · 11시 오픈, 발렛·주차 가능)","phone":"0507-1378-7287","visited":false,"revisit":false,"lat":37.289668,"lng":127.155575,"mapUrl":"https://m.place.naver.com/restaurant/1828250802/home"},{"id":"seed98","name":"에버가참숯구이","kind":"domestic","area":"경기","locality":"용인시 처인구 포곡읍","category":"고기·구이","menu":"양념갈비·갈비살·등심·돼지구이","memo":"경기 용인시 처인구 포곡읍 성산로 650 (전대·에버랜드역 2번 출구 966m · 21:00 라스트오더, 주차 가능)","phone":"0507-1342-0006","visited":false,"revisit":false,"lat":37.286676,"lng":127.210324,"mapUrl":"https://m.place.naver.com/restaurant/37259348/home"},{"id":"seed99","name":"비송한우돈우숯불구이","kind":"domestic","area":"강원","locality":"양양군 손양면","category":"고기·구이","menu":"꽃갈비살·꼬들살·돼지갈비·특수부위","memo":"강원 양양군 손양면 선사유적로 721 (양양 쏠비치 근처 · 11시 오픈, 주차 가능)","phone":"0507-1370-9296","visited":false,"revisit":false,"lat":38.089615,"lng":128.660268,"mapUrl":"https://m.place.naver.com/restaurant/1552917141/home"},{"id":"seed100","name":"도산뚝배기 청담","kind":"domestic","area":"서울","locality":"강남구 청담동","category":"한식·국밥","menu":"우거지탕·깍둑등심·육회메밀냉면·주물럭","memo":"서울 강남구 도산대로54길 18 1층 (강남구청역 3-1번 출구 579m · 11시 오픈, 런치 라스트오더 14:20)","phone":"02-549-0950","visited":false,"revisit":false,"lat":37.521511,"lng":127.038601,"mapUrl":"https://m.place.naver.com/restaurant/1202715954/home"},{"id":"seed101","name":"가나안뼈해장탕","kind":"domestic","area":"서울","locality":"중구 신당동","category":"한식·국밥","menu":"뼈해장탕·감자탕·우거지탕","memo":"서울 중구 다산로 131 1층 (약수역 1번 출구 60m · 22시 마감, 주차 가능)","phone":"02-2234-5200","visited":false,"revisit":false,"lat":37.555666,"lng":127.010807,"mapUrl":"https://m.place.naver.com/restaurant/11568019/home"},{"id":"seed102","name":"해랑","kind":"domestic","area":"서울","locality":"강남구 논현동","category":"해산물·회","menu":"해물탕·전복구이·낙지탕탕이·볶음밥","memo":"서울 강남구 봉은사로1길 39 유성빌딩 1·2층 (신논현역 3번 출구 321m · 11시 오픈, 콜키지 프리·주차 가능)","phone":"02-544-7270","visited":true,"revisit":true,"lat":37.507257,"lng":127.023919,"mapUrl":"https://m.place.naver.com/restaurant/36364192/home"},{"id":"seed103","name":"모꼬지에","kind":"domestic","area":"서울","locality":"송파구 송파동","category":"분식·기타","menu":"즉석떡볶이·순두부쫄면·비빔만두·빙수","memo":"서울 송파구 송파대로36길 5-13 지하 1층 (송파역 1번 출구 122m · 11:20 오픈, 주말 브레이크타임 없음)","phone":"0507-1352-6150","visited":false,"revisit":false,"lat":37.500432,"lng":127.112335,"mapUrl":"https://m.place.naver.com/restaurant/11710618/home"},{"id":"seed104","name":"작은공간","kind":"domestic","area":"서울","locality":"강남구 도곡동","category":"분식·기타","menu":"즉석떡볶이·짜장떡볶이·치즈볶음밥","memo":"서울 강남구 남부순환로359길 31 (양재역 4번 출구 402m · 은광여고 앞, 11시 오픈)","phone":"02-3462-3533","visited":true,"revisit":false,"lat":37.486882,"lng":127.03554,"mapUrl":"https://m.place.naver.com/restaurant/20897027/home"},{"id":"seed105","name":"브라더매운갈비찜 여의도직영점","kind":"domestic","area":"서울","locality":"영등포구 여의도동","category":"고기·구이","menu":"매운 소갈비찜·매운 등갈비찜·브라더계란말이","memo":"서울 영등포구 여의대방로69길 7 2층 204·205호 (샛강역 2번 출구 361m · 11:00~22:00, 브레이크 15:00~17:00)","phone":"0507-1454-1442","visited":false,"revisit":false,"lat":37.519764,"lng":126.931255,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EB%B8%8C%EB%9D%BC%EB%8D%94%EB%A7%A4%EC%9A%B4%EA%B0%88%EB%B9%84%EC%B0%9C%20%EC%97%AC%EC%9D%98%EB%8F%84%EC%A7%81%EC%98%81%EC%A0%90%20%EC%84%9C%EC%9A%B8%20%EC%98%81%EB%93%B1%ED%8F%AC%EA%B5%AC"},{"id":"seed106","name":"호시우보 여의도TP타워점","kind":"domestic","area":"서울","locality":"영등포구 여의도동","category":"고기·구이","menu":"호시우보 등심구이 스페셜·한우 숙성등심·프리미엄 한우 솥밥","memo":"서울 영등포구 의사당대로 96 TP타워 2층 203·204호 (여의도역 1번 출구 51m · 평일 11~22시·주말 12~21:30, 브레이크 15~17시)","phone":"02-6373-2203","visited":true,"revisit":false,"lat":37.521548,"lng":126.922942,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%ED%98%B8%EC%8B%9C%EC%9A%B0%EB%B3%B4%20%EC%97%AC%EC%9D%98%EB%8F%84TP%ED%83%80%EC%9B%8C%EC%A0%90%20%EC%84%9C%EC%9A%B8%20%EC%98%81%EB%93%B1%ED%8F%AC%EA%B5%AC"},{"id":"seed107","name":"복수분식","kind":"domestic","area":"대전","locality":"중구 대흥동","category":"면·국수","menu":"두부두루치기·오징어두부두루치기·얼큰이칼국수","memo":"대전 중구 중교로 27 (성심당 본점 도보 10분 · 10:30~20:00, 브레이크 14:30~16:00)","phone":"042-253-6518","visited":false,"revisit":false,"lat":36.325158,"lng":127.422806,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EB%B3%B5%EC%88%98%EB%B6%84%EC%8B%9D%20%EB%8C%80%EC%A0%84%20%EC%A4%91%EA%B5%AC%20%EC%A4%91%EA%B5%90%EB%A1%9C%2027"},{"id":"seed108","name":"갈비도락 구로항동점","kind":"domestic","area":"서울","locality":"구로구 항동","category":"고기·구이","menu":"꽃살·돼지구이·갈비탕·냉면","memo":"서울 구로구 서해안로 2070 2·3층 (항동주민센터 인근 · 21:10 라스트오더, 주차 가능)","phone":"0507-1485-3670","visited":true,"revisit":false,"lat":37.47802,"lng":126.820865,"mapUrl":"https://m.place.naver.com/restaurant/2097369262/home"},{"id":"seed109","name":"원조석이네안동갈비","kind":"domestic","area":"서울","locality":"강남구 역삼동","category":"고기·구이","menu":"안동갈비·육회·백반·라면","memo":"서울 강남구 언주로 563 1층 105~108호 (언주역 5번 출구 481m · 브레이크타임 15시, 주차 가능)","phone":"","visited":true,"revisit":false,"lat":37.50815,"lng":127.038598,"mapUrl":"https://m.place.naver.com/restaurant/2023918011/home"},{"id":"seed110","name":"도연하다","kind":"domestic","area":"서울","locality":"서초구 양재동","category":"한식·국밥","menu":"숙성회·오징어무침·LA갈비·전골·전","memo":"서울 서초구 양재천로21길 8 1층 (양재시민의숲역 2번 출구 665m · 14시 오픈, 발렛·노키즈존)","phone":"0507-1365-9937","visited":true,"revisit":true,"lat":37.476033,"lng":127.039406,"mapUrl":"https://m.place.naver.com/restaurant/1250156104/home"},{"id":"seed111","name":"빨강다람쥐 서초 양재시민의숲역점","kind":"domestic","area":"서울","locality":"서초구 양재동","category":"한식·국밥","menu":"쭈꾸미·떡볶이·고르곤졸라피자·동치미묵사발","memo":"서울 서초구 동산로 2 1층 (양재시민의숲역 3번 출구 143m · 21:00 라스트오더, 주차 가능)","phone":"0507-1337-5349","visited":false,"revisit":false,"lat":37.468744,"lng":127.04036,"mapUrl":"https://m.place.naver.com/restaurant/1836229515/home"},{"id":"seed112","name":"솥탐 서초 양재시민의숲역점","kind":"domestic","area":"서울","locality":"서초구 양재동","category":"한식·국밥","menu":"닭볶음탕·곱도리탕·도토리묵·칼국수","memo":"서울 서초구 강남대로10길 33 2층 (양재시민의숲역 3번 출구 377m · 21:00 라스트오더, 주차 가능)","phone":"0507-1497-0430","visited":false,"revisit":false,"lat":37.469055,"lng":127.041161,"mapUrl":"https://m.place.naver.com/restaurant/2015547214/home"},{"id":"seed113","name":"집게집 판교직영점","kind":"domestic","area":"경기","locality":"성남시 분당구 운중동","category":"해산물·회","menu":"대게·킹크랩·홍게라면·볶음밥","memo":"경기 성남시 분당구 판교로25번길 6-2 1층 (운중동 · 12:00~22:00, 콜키지 프리·주차 가능)","phone":"","visited":false,"revisit":false,"lat":37.389674,"lng":127.084764,"mapUrl":"https://m.map.naver.com/search2/search.naver?query=%EC%A7%91%EA%B2%8C%EC%A7%91%20%ED%8C%90%EA%B5%90%EC%A7%81%EC%98%81%EC%A0%90%20%EA%B2%BD%EA%B8%B0%20%EC%84%B1%EB%82%A8%EC%8B%9C%20%EB%B6%84%EB%8B%B9%EA%B5%AC"}];
+
+  var REGION_FILTERS = [
+    { key: 'seoul', label: '서울' },
+    { key: 'all', label: '전체' },
+    { key: 'gyeonggi', label: '경기·인천' },
+    { key: 'gangwon', label: '강원' },
+    { key: 'daejeon', label: '대전' },
+    { key: 'shanghai', label: '상하이' }
+  ];
+  var VISIT_FILTERS = [
+    { key: 'all', label: '모두' },
+    { key: 'todo', label: '안 가본 곳' },
+    { key: 'done', label: '가본 곳' },
+    { key: 'revisit', label: '재방문 ★' }
+  ];
+  var COLORS = { todo: '#f97316', done: '#10b981', revisit: '#f59e0b' };
+  var STATUS_LABEL = { todo: '안 가본 곳', done: '가본 곳 ✓', revisit: '재방문 ★' };
+
+  var state = { region: 'seoul', visit: 'all', q: '' };
+  var selectedId = null;
+  var lastMarkerClick = 0;
+  var myLocation = null;
+  var myLocationHalo = null;
+  var toastTimer = null;
+
+  var el = {
+    countBadge: document.getElementById('countBadge'),
+    rowRegion: document.getElementById('rowRegion'),
+    rowVisit: document.getElementById('rowVisit'),
+    q: document.getElementById('q'),
+    qClear: document.getElementById('qClear'),
+    mapEl: document.getElementById('map'),
+    emptyNote: document.getElementById('emptyNote'),
+    locBtn: document.getElementById('locBtn'),
+    locLabel: document.getElementById('locLabel'),
+    toast: document.getElementById('toast'),
+    sheet: document.getElementById('sheet'),
+    sheetName: document.getElementById('sheetName'),
+    sheetBadges: document.getElementById('sheetBadges'),
+    sheetMenu: document.getElementById('sheetMenu'),
+    sheetMemo: document.getElementById('sheetMemo'),
+    sheetPhone: document.getElementById('sheetPhone'),
+    sheetPhoneLabel: document.getElementById('sheetPhoneLabel'),
+    sheetMapBtn: document.getElementById('sheetMapBtn'),
+    sheetMapLabel: document.getElementById('sheetMapLabel'),
+    sheetClose: document.getElementById('sheetClose')
+  };
+
+  if (typeof L === 'undefined') {
+    el.mapEl.innerHTML = '<div class="map-fallback">지도를 불러오지 못했어요.<br>네트워크 연결을 확인한 뒤 다시 열어 주세요.</div>';
+    el.countBadge.textContent = RESTAURANTS.length + '/' + RESTAURANTS.length + '곳';
+    return;
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function findById(id) {
+    for (var i = 0; i < RESTAURANTS.length; i++) {
+      if (RESTAURANTS[i].id === id) return RESTAURANTS[i];
+    }
+    return null;
+  }
+
+  function regionKey(it) {
+    if (it.kind === 'overseas' || it.area === '중국' || String(it.locality || '').indexOf('상하이') !== -1) return 'shanghai';
+    var a = String(it.area || '').trim();
+    if (a.indexOf('서울') === 0) return 'seoul';
+    if (a.indexOf('경기') === 0 || a.indexOf('인천') === 0) return 'gyeonggi';
+    if (a.indexOf('강원') === 0) return 'gangwon';
+    if (a.indexOf('대전') === 0) return 'daejeon';
+    return 'other';
+  }
+
+  function statusOf(it) {
+    if (it.revisit) return 'revisit';
+    if (it.visited) return 'done';
+    return 'todo';
+  }
+
+  function regionBadge(it) {
+    var a = String(it.area || '').trim();
+    var l = String(it.locality || '').trim();
+    if (it.kind === 'overseas') {
+      var tail = [a, l].filter(Boolean).join(' ');
+      return tail ? '해외 · ' + tail : '해외';
+    }
+    var parts = [];
+    if (a) parts.push(a);
+    l.split(/\s+/).filter(Boolean).forEach(function (p) { parts.push(p); });
+    return parts.join(' · ') || '국내 기타';
+  }
+
+  function telHref(phone) {
+    return String(phone || '').replace(/[^\d+]/g, '');
+  }
+
+  /* ───────── map ───────── */
+  var map = L.map(el.mapEl, {
+    center: [37.51, 127.02],
+    zoom: 12,
+    zoomControl: false,
+    attributionControl: true
+  });
+
+  L.control.zoom({ position: 'topleft' }).addTo(map);
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    subdomains: 'abcd',
+    maxZoom: 20,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
+  }).addTo(map);
+
+  var markerLayer = L.layerGroup().addTo(map);
+  var markersById = {};
+
+  function markerStyle(it, selected) {
+    var st = statusOf(it);
+    return {
+      radius: selected ? 11 : 8,
+      fillColor: COLORS[st],
+      color: selected ? '#111214' : '#FFFFFF',
+      weight: selected ? 3 : 2,
+      opacity: 1,
+      fillOpacity: 0.96
+    };
+  }
+
+  RESTAURANTS.forEach(function (it) {
+    var mk = L.circleMarker([it.lat, it.lng], markerStyle(it, false));
+    mk.on('click', function (e) {
+      lastMarkerClick = Date.now();
+      if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+      openSheet(it.id);
+    });
+    markersById[it.id] = mk;
+  });
+
+  function filtered() {
+    var q = state.q.trim().toLowerCase();
+    return RESTAURANTS.filter(function (it) {
+      if (state.region !== 'all' && regionKey(it) !== state.region) return false;
+      var st = statusOf(it);
+      if (state.visit === 'todo' && st !== 'todo') return false;
+      if (state.visit === 'done' && st === 'todo') return false;
+      if (state.visit === 'revisit' && st !== 'revisit') return false;
+      if (q) {
+        var hay = [it.name, it.locality, it.category, it.menu, it.area, it.memo].join(' ').toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+  }
+
+  function fitTo(list) {
+    if (!list.length) return;
+    var bounds = L.latLngBounds(list.map(function (it) { return [it.lat, it.lng]; }));
+    if (list.length === 1) {
+      map.setView(bounds.getCenter(), 15, { animate: true });
+      return;
+    }
+    map.fitBounds(bounds, {
+      paddingTopLeft: [26, 26],
+      paddingBottomRight: [26, 62],
+      maxZoom: 14,
+      animate: true,
+      duration: 0.45
+    });
+  }
+
+  function applyFilters(doFit) {
+    var vis = filtered();
+    markerLayer.clearLayers();
+    vis.forEach(function (it) { markerLayer.addLayer(markersById[it.id]); });
+    if (selectedId) {
+      var stillVisible = vis.some(function (it) { return it.id === selectedId; });
+      if (!stillVisible) closeSheet();
+      else markersById[selectedId].bringToFront();
+    }
+    el.countBadge.textContent = vis.length + '/' + RESTAURANTS.length + '곳';
+    el.emptyNote.hidden = vis.length !== 0;
+    if (doFit) fitTo(vis);
+  }
+
+  /* ───────── filter chips ───────── */
+  function buildChips(row, items, current, onPick) {
+    row.innerHTML = items.map(function (f) {
+      var on = f.key === current;
+      return '<button type="button" class="chip' + (on ? ' active' : '') + '" data-key="' + f.key +
+        '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(f.label) + '</button>';
+    }).join('');
+    row.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('button[data-key]') : null;
+      if (!btn) return;
+      onPick(btn.getAttribute('data-key'));
+    });
+  }
+
+  function syncChips(row, current) {
+    var btns = row.querySelectorAll('button[data-key]');
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute('data-key') === current;
+      btns[i].classList.toggle('active', on);
+      btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
+  buildChips(el.rowRegion, REGION_FILTERS, state.region, function (key) {
+    state.region = key;
+    syncChips(el.rowRegion, state.region);
+    applyFilters(true);
+  });
+  syncChips(el.rowRegion, state.region);
+
+  buildChips(el.rowVisit, VISIT_FILTERS, state.visit, function (key) {
+    state.visit = key;
+    syncChips(el.rowVisit, state.visit);
+    applyFilters(true);
+  });
+  syncChips(el.rowVisit, state.visit);
+
+  /* ───────── search ───────── */
+  el.q.addEventListener('input', function () {
+    state.q = el.q.value || '';
+    el.qClear.hidden = !state.q;
+    applyFilters(true);
+  });
+  el.qClear.addEventListener('click', function () {
+    el.q.value = '';
+    state.q = '';
+    el.qClear.hidden = true;
+    applyFilters(true);
+    el.q.focus();
+  });
+
+  /* ───────── detail sheet ───────── */
+  function openSheet(id) {
+    var it = findById(id);
+    if (!it || !markersById[id]) return;
+    if (selectedId && markersById[selectedId]) {
+      var prev = findById(selectedId);
+      if (prev) markersById[selectedId].setStyle(markerStyle(prev, false));
+    }
+    selectedId = id;
+    markersById[id].setStyle(markerStyle(it, true));
+    markersById[id].bringToFront();
+
+    var st = statusOf(it);
+    el.sheetBadges.innerHTML =
+      '<span class="badge region">' + esc(regionBadge(it)) + '</span>' +
+      '<span class="badge cat">' + esc(it.category || '기타') + '</span>' +
+      '<span class="badge status ' + st + '">' + esc(STATUS_LABEL[st]) + '</span>';
+    el.sheetName.textContent = it.name || '';
+    el.sheetMenu.textContent = it.menu || '';
+    el.sheetMenu.hidden = !it.menu;
+    el.sheetMemo.textContent = it.memo || '';
+    el.sheetMemo.hidden = !it.memo;
+
+    if (it.phone) {
+      el.sheetPhone.href = 'tel:' + telHref(it.phone);
+      el.sheetPhone.hidden = false;
+      el.sheetPhoneLabel.textContent = '전화 걸기 · ' + it.phone;
+    } else {
+      el.sheetPhone.hidden = true;
+      el.sheetPhone.removeAttribute('href');
+    }
+
+    el.sheetMapBtn.href = it.mapUrl;
+    el.sheetMapLabel.textContent = /naver\./i.test(it.mapUrl) ? '네이버 지도에서 보기' : '구글 지도에서 보기';
+
+    el.sheet.hidden = false;
+
+    var card = el.sheet.querySelector('.sheet-card');
+    var sheetH = card ? (card.offsetHeight || 260) : 260;
+    var maxSheet = (el.mapEl.clientHeight || 600) * 0.6;
+    if (sheetH > maxSheet) sheetH = maxSheet;
+    map.panInside([it.lat, it.lng], {
+      paddingTopLeft: [30, 30],
+      paddingBottomRight: [30, sheetH + 24],
+      animate: true,
+      duration: 0.35
+    });
+  }
+
+  function closeSheet() {
+    if (selectedId && markersById[selectedId]) {
+      var it = findById(selectedId);
+      if (it) markersById[selectedId].setStyle(markerStyle(it, false));
+    }
+    selectedId = null;
+    el.sheet.hidden = true;
+  }
+
+  el.sheetClose.addEventListener('click', closeSheet);
+  map.on('click', function () {
+    if (Date.now() - lastMarkerClick < 300) return;
+    closeSheet();
+  });
+
+  /* ───────── my location ───────── */
+  function showToast(msg) {
+    el.toast.textContent = msg;
+    el.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.toast.hidden = true; }, 2800);
+  }
+
+  el.locBtn.addEventListener('click', function () {
+    if (!navigator.geolocation) {
+      showToast('이 브라우저에서는 위치 기능을 사용할 수 없어요');
+      return;
+    }
+    el.locBtn.disabled = true;
+    el.locLabel.textContent = '위치 찾는 중…';
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        var ll = [pos.coords.latitude, pos.coords.longitude];
+        if (!myLocation) {
+          myLocationHalo = L.circleMarker(ll, {
+            radius: 18, stroke: false, fillColor: '#3B82F6', fillOpacity: 0.18, interactive: false
+          }).addTo(map);
+          myLocation = L.circleMarker(ll, {
+            radius: 8, fillColor: '#3B82F6', color: '#FFFFFF', weight: 3, opacity: 1, fillOpacity: 1
+          }).addTo(map);
+          myLocation.bindTooltip('내 위치', { direction: 'top', offset: [0, -8] });
+        } else {
+          myLocation.setLatLng(ll);
+          if (myLocationHalo) myLocationHalo.setLatLng(ll);
+        }
+        myLocation.bringToFront();
+        map.flyTo(ll, 15, { animate: true, duration: 0.6 });
+        el.locBtn.disabled = false;
+        el.locLabel.textContent = '내 위치';
+        showToast('현재 위치로 이동했어요');
+      },
+      function (err) {
+        el.locBtn.disabled = false;
+        el.locLabel.textContent = '내 위치';
+        var msg = '현재 위치를 가져오지 못했어요';
+        if (err && err.code === 1) msg = '위치 권한을 허용하면 내 위치로 이동할 수 있어요';
+        else if (err && err.code === 3) msg = '위치를 확인하는 데 시간이 오래 걸려요';
+        showToast(msg);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  });
+
+  /* ───────── init ───────── */
+  window.addEventListener('resize', function () { map.invalidateSize(); });
+  map.invalidateSize();
+  applyFilters(true);
+})();
+</script>
+</body>
+</html>
