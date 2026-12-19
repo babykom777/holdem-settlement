@@ -120,6 +120,9 @@ h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; letter-spac
 }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 9px; height: 9px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1.5px #FFFFFF; }
+.legend .star-dot { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; background: #FACC15; color: #111214; font-size: 10px; line-height: 1; font-weight: 900; box-shadow: 0 0 0 1.5px #111214; flex: none; }
+.revisit-pin { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #FACC15; color: #111214; border: 2px solid #111214; box-shadow: 0 2px 6px rgba(0,0,0,.4); font-size: 12px; font-weight: 900; line-height: 1; transition: transform .12s ease; }
+.revisit-pin.selected { width: 28px; height: 28px; font-size: 15px; border: 3px solid #FFFFFF; box-shadow: 0 0 0 2px #111214, 0 4px 10px rgba(0,0,0,.5); }
 
 .loc-btn {
   position: absolute; right: 12px; bottom: calc(30px + env(safe-area-inset-bottom)); z-index: 600;
@@ -242,9 +245,9 @@ h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; letter-spac
     <div id="map" aria-label="맛집 지도"></div>
     <div class="map-note" id="emptyNote" hidden>조건에 맞는 맛집이 없어요</div>
     <div class="legend" aria-label="범례">
-      <span><i style="background:#f97316"></i>안 가본 곳</span>
-      <span><i style="background:#10b981"></i>가본 곳</span>
-      <span><i style="background:#f59e0b"></i>재방문 ★</span>
+      <span><i style="background:#EF4444"></i>안 가본 곳</span>
+      <span><i style="background:#10B981"></i>가본 곳</span>
+      <span><span class="star-dot">★</span>재방문 ★</span>
     </div>
     <button type="button" class="loc-btn" id="locBtn" aria-label="내 위치로 이동">
       <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"></circle><path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"></circle></svg>
@@ -301,7 +304,7 @@ h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; letter-spac
     { key: 'done', label: '가본 곳' },
     { key: 'revisit', label: '재방문 ★' }
   ];
-  var COLORS = { todo: '#f97316', done: '#10b981', revisit: '#f59e0b' };
+  var COLORS = { todo: '#EF4444', done: '#10B981', revisit: '#FACC15' };
   var STATUS_LABEL = { todo: '안 가본 곳', done: '가본 곳 ✓', revisit: '재방문 ★' };
 
   var state = { region: 'seoul', visit: 'all', q: '' };
@@ -416,8 +419,30 @@ h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; letter-spac
     };
   }
 
+  function revisitIcon(selected) {
+    var sz = selected ? 28 : 22;
+    return L.divIcon({
+      className: '',
+      html: '<div class="revisit-pin' + (selected ? ' selected' : '') + '">★</div>',
+      iconSize: [sz, sz],
+      iconAnchor: [sz / 2, sz / 2]
+    });
+  }
+
+  function setMarkerSelected(mk, it, selected) {
+    if (statusOf(it) === 'revisit') {
+      mk.setIcon(revisitIcon(selected));
+      mk.setZIndexOffset(selected ? 500 : 100);
+    } else {
+      mk.setStyle(markerStyle(it, selected));
+      if (selected) mk.bringToFront();
+    }
+  }
+
   RESTAURANTS.forEach(function (it) {
-    var mk = L.circleMarker([it.lat, it.lng], markerStyle(it, false));
+    var mk = statusOf(it) === 'revisit'
+      ? L.marker([it.lat, it.lng], { icon: revisitIcon(false), zIndexOffset: 100 })
+      : L.circleMarker([it.lat, it.lng], markerStyle(it, false));
     mk.on('click', function (e) {
       lastMarkerClick = Date.now();
       if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
@@ -465,7 +490,10 @@ h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; letter-spac
     if (selectedId) {
       var stillVisible = vis.some(function (it) { return it.id === selectedId; });
       if (!stillVisible) closeSheet();
-      else markersById[selectedId].bringToFront();
+      else {
+        var selIt = findById(selectedId);
+        if (selIt) setMarkerSelected(markersById[selectedId], selIt, true);
+      }
     }
     el.countBadge.textContent = vis.length + '/' + RESTAURANTS.length + '곳';
     el.emptyNote.hidden = vis.length !== 0;
@@ -529,11 +557,10 @@ h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; letter-spac
     if (!it || !markersById[id]) return;
     if (selectedId && markersById[selectedId]) {
       var prev = findById(selectedId);
-      if (prev) markersById[selectedId].setStyle(markerStyle(prev, false));
+      if (prev) setMarkerSelected(markersById[selectedId], prev, false);
     }
     selectedId = id;
-    markersById[id].setStyle(markerStyle(it, true));
-    markersById[id].bringToFront();
+    setMarkerSelected(markersById[id], it, true);
 
     var st = statusOf(it);
     el.sheetBadges.innerHTML =
@@ -575,7 +602,7 @@ h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; letter-spac
   function closeSheet() {
     if (selectedId && markersById[selectedId]) {
       var it = findById(selectedId);
-      if (it) markersById[selectedId].setStyle(markerStyle(it, false));
+      if (it) setMarkerSelected(markersById[selectedId], it, false);
     }
     selectedId = null;
     el.sheet.hidden = true;
